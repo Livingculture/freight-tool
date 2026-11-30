@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Omni Living Culture Workflow
 // @namespace    livingculture-omni
-// @version      0.1.228
+// @version      0.1.229
 // @description  Adds Living Culture workflow tools and NZSO tracking to Cin7 Omni quotes and sales orders.
 // @author       Living Culture
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
@@ -1475,12 +1475,10 @@
   function conflictBookingForTime(optionTime, bookings) {
     const optionStart = parseSiteVisitTime(optionTime);
     if (optionStart === null) return null;
-    const optionEnd = optionStart + 120;
     return (bookings || []).find((booking) => {
       const bookedStart = parseSiteVisitTime(booking.time);
       if (bookedStart === null) return false;
-      const bookedEnd = bookedStart + 120;
-      return optionStart < bookedEnd && optionEnd > bookedStart;
+      return Math.abs(optionStart - bookedStart) < 60;
     }) || null;
   }
 
@@ -3677,7 +3675,7 @@
           class="lc-sv-time-option ${value === selectedTime ? 'selected' : ''} ${disabled ? 'unavailable' : ''}"
           data-lc-sv-time="${escapeHtml(value)}"
           ${disabled ? 'disabled' : ''}
-          title="${disabled ? 'Unavailable for the selected visitor in this 2 hour site visit window.' : ''}">
+          title="${disabled ? 'Choose a start time at least 60 minutes from this person’s other site visit.' : ''}">
           <span>${escapeHtml(optionLabel)}</span>
           ${disabled ? `<small>${escapeHtml(reason)}</small>` : ''}
         </button>
