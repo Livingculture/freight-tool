@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Omni Living Culture Workflow
 // @namespace    livingculture-omni
-// @version      0.1.229
+// @version      0.1.230
 // @description  Adds Living Culture workflow tools and NZSO tracking to Cin7 Omni quotes and sales orders.
 // @author       Living Culture
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
@@ -1476,6 +1476,9 @@
     const optionStart = parseSiteVisitTime(optionTime);
     if (optionStart === null) return null;
     return (bookings || []).find((booking) => {
+      if (Number.isFinite(booking.teslaStart) && Number.isFinite(booking.teslaEnd)) {
+        return optionStart < booking.teslaEnd && optionStart + 60 > booking.teslaStart;
+      }
       const bookedStart = parseSiteVisitTime(booking.time);
       if (bookedStart === null) return false;
       return Math.abs(optionStart - bookedStart) < 60;
@@ -1486,17 +1489,18 @@
     return Boolean(conflictBookingForTime(optionTime, bookings));
   }
 
-  function bookingsCacheKey(date, branch, visitBy) {
-    return `${clean(date)}|${siteVisitBranchCode(branch)}|${clean(visitBy)}`;
+  function bookingsCacheKey(date, branch, visitBy, teslaBooked) {
+    return `${clean(date)}|${siteVisitBranchCode(branch)}|${clean(visitBy)}|${teslaBooked}`;
   }
 
-  function fetchSiteVisitBookings(date, branch, visitBy) {
+  function fetchSiteVisitBookings(date, branch, visitBy, teslaBooked) {
     const bookedDate = clean(date);
     const branchCode = siteVisitBranchCode(branch);
     const selectedVisitBy = clean(visitBy);
     if (!bookedDate) return Promise.resolve([]);
     const url = new URL(WORKFLOW_API_URL);
     url.searchParams.set('date', bookedDate);
+    if (teslaBooked) url.searchParams.set('tesla', '1');
     if (branchCode && !selectedVisitBy) url.searchParams.set('branch', branchCode);
     if (selectedVisitBy) url.searchParams.set('visitBy', selectedVisitBy);
 
@@ -1517,6 +1521,10 @@
           try {
             const data = JSON.parse(response.responseText || '{}');
             if (response.status >= 200 && response.status < 300 && data.ok) {
+              if (teslaBooked && data.teslaSupported !== true) {
+                reject(new Error('Tesla availability is not available yet. Please try again shortly.'));
+                return;
+              }
               resolve(Array.isArray(data.bookings) ? data.bookings : []);
             } else {
               reject(new Error(data.error || `Booking lookup failed (${response.status}).`));
@@ -3615,6 +3623,7 @@
     field('lcSvProduct').value = data.product || '';
     field('lcSvComments').value = data.comments || '';
     field('lcSvArea').value = data.area || '';
+    field('lcSvTesla').checked = false;
     updateSubmitButtonLabel();
     refreshSiteVisitBookings();
   }
@@ -3639,6 +3648,7 @@
 
   function timeConflictLabel(conflict) {
     if (!conflict) return '';
+    if (Number.isFinite(conflict.teslaStart)) return 'Tesla already booked';
     const visitor = clean(conflict.visitBy);
     const order = clean(conflict.orderId);
     const customer = clean(conflict.customerName);
@@ -3666,7 +3676,7 @@
     timeMenu.innerHTML = TIME_OPTIONS.map((value) => {
       const display = value || 'Time TBC';
       const conflict = value ? conflictBookingForTime(value, bookings) : null;
-      const disabled = Boolean(conflict);
+      const disabled = Boolean(conflict) || (!value && Boolean(field('lcSvTesla')?.checked));
       const reason = timeConflictLabel(conflict);
       const optionLabel = disabled ? `${display} unavailable` : display;
       return `
@@ -3675,7 +3685,7 @@
           class="lc-sv-time-option ${value === selectedTime ? 'selected' : ''} ${disabled ? 'unavailable' : ''}"
           data-lc-sv-time="${escapeHtml(value)}"
           ${disabled ? 'disabled' : ''}
-          title="${disabled ? 'Choose a start time at least 60 minutes from this person’s other site visit.' : ''}">
+          title="${escapeHtml(reason || (disabled ? 'A start time is required for the Tesla.' : ''))}">
           <span>${escapeHtml(optionLabel)}</span>
           ${disabled ? `<small>${escapeHtml(reason)}</small>` : ''}
         </button>
@@ -3700,7 +3710,7 @@
       timeInput.value = '';
       renderTimeOptions(bookings);
       updateSubmitButtonLabel();
-      setMessage('That time is unavailable for the selected visitor. Blocked times are marked in the Time dropdown.', true);
+      setMessage('That time is already booked. Check the Time dropdown for availability.', true);
     }
   }
 
@@ -3708,7 +3718,14 @@
     const dateValue = field('lcSvDate')?.value || localDateKey();
     const branchValue = field('lcSvArea')?.value || '';
     const visitByValue = selectedVisitBy();
-    const key = bookingsCacheKey(dateValue, branchValue, visitByValue);
+    const tesla = field('lcSvTesla');
+    const eligible = ['AKL', 'PEN'].includes(siteVisitBranchCode(branchValue));
+    if (tesla) {
+      tesla.closest('label').hidden = !eligible;
+      if (!eligible) tesla.checked = false;
+    }
+    const teslaBooked = Boolean(tesla?.checked);
+    const key = bookingsCacheKey(dateValue, branchValue, visitByValue, teslaBooked);
     if (siteVisitBookingsCache.key === key) {
       updateTimeOptionAvailability(siteVisitBookingsCache.bookings);
       return;
@@ -3716,13 +3733,13 @@
     siteVisitBookingsCache = { key, bookings: [] };
     updateTimeOptionAvailability([]);
     setMessage('Checking booked site visit times...', false);
-    fetchSiteVisitBookings(dateValue, branchValue, visitByValue)
+    fetchSiteVisitBookings(dateValue, branchValue, visitByValue, teslaBooked)
       .then((bookings) => {
         if (siteVisitBookingsCache.key !== key) return;
-        siteVisitBookingsCache = { key, bookings };
+        siteVisitBookingsCache = { key, bookings, ready: true };
         updateTimeOptionAvailability(bookings);
         if (bookings.length) {
-          setMessage(`${bookings.length} unavailable site visit time${bookings.length === 1 ? '' : 's'} found for this visitor.`, false);
+          setMessage(`${bookings.length} unavailable site visit time${bookings.length === 1 ? '' : 's'} found for this booking.`, false);
         } else {
           setMessage('', false);
         }
@@ -3738,6 +3755,7 @@
       status: clean(field('lcSvStatus').value),
       bookedDate: clean(field('lcSvDate').value) || localDateKey(),
       time: clean(field('lcSvTime').value),
+      teslaBooked: field('lcSvTesla').checked,
       orderId: clean(field('lcSvOrder').value),
       placedBy: clean(field('lcSvPlacedBy').value),
       visitBy: selectedVisitBy(),
@@ -3765,8 +3783,16 @@
       setMessage('Add customer, order ID, or address before save.', true);
       return;
     }
+    if (payload.teslaBooked && !payload.time) {
+      setMessage('Choose a start time to book the Tesla.', true);
+      return;
+    }
+    if (payload.teslaBooked && !siteVisitBookingsCache.ready) {
+      setMessage('Tesla availability has not loaded. Untick and retick Book Tesla to retry.', true);
+      return;
+    }
     if (payload.time && hasBookingConflict(payload.time, siteVisitBookingsCache.bookings)) {
-      setMessage('That time is unavailable for the selected visitor. Choose another time from the Time dropdown.', true);
+      setMessage('That time is already booked. Choose another time from the Time dropdown.', true);
       return;
     }
     setMessage('Saving site visit card...', false);
@@ -3849,6 +3875,7 @@
               </div>
             </div>
           </div>
+          <label hidden><input id="lcSvTesla" type="checkbox" /> Book Tesla for this visit (60 minutes)</label>
           <div class="lc-sv-grid">
             <div class="lc-sv-field"><label>Order ID</label><input id="lcSvOrder" /></div>
             <div class="lc-sv-field"><label>Placed By</label><input id="lcSvPlacedBy" list="lcWorkflowReps" /><datalist id="lcWorkflowReps">${workflowRepOptions.map(rep => `<option value="${escapeHtml(rep)}"></option>`).join('')}</datalist></div>
@@ -3877,6 +3904,7 @@
       refreshSiteVisitBookings();
     });
     field('lcSvArea').addEventListener('change', refreshSiteVisitBookings);
+    field('lcSvTesla').addEventListener('change', refreshSiteVisitBookings);
     field('lcSvVisitBy').addEventListener('change', () => {
       delete field('lcSvVisitBy').dataset.quoteCreator;
       refreshVisitBySelects();
