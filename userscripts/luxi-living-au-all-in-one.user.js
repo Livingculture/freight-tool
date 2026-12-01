@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.14
+// @version      0.1.15
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -599,7 +599,11 @@
     const hiddenToolsStyleId = 'luxi-au-hide-unused-tools';
     const hiddenToolsStyle = document.getElementById(hiddenToolsStyleId);
     if (isLuxi && !hiddenToolsStyle) {
-      const style = make('style', '#lc-caribbean-stock-button, #lc-caribbean-stock-preview-button, #lc-cin7-new-products-button, #lc-cin7-new-products-overlay { display:none !important }');
+      const style = make('style', `
+        #lc-caribbean-stock-button, #lc-caribbean-stock-preview-button,
+        #lc-cin7-new-products-button, #lc-cin7-new-products-overlay,
+        #lc-omni-clearance-info-button, #lc-omni-clearance-info-overlay { display:none !important }
+      `);
       style.id = hiddenToolsStyleId;
       document.head.append(style);
     } else if (!isLuxi) hiddenToolsStyle?.remove();
