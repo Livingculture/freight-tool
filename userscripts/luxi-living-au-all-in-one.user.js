@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.11
+// @version      0.1.12
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -94,7 +94,7 @@
       header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--green);color:var(--ink)}h2{font-size:21px;margin:0}
       main{overflow:auto;padding:0 16px 14px}main.catalog{display:flex;flex-direction:column;overflow:hidden;padding:0}
       button,a{font:inherit}button{border:1px solid #a0cec7;border-radius:5px;background:white;color:var(--ink);padding:6px 10px;cursor:pointer}
-      button.primary{background:var(--green);border-color:var(--green);color:var(--ink);font-weight:700}button:disabled{opacity:.5;cursor:default}
+      button.primary{background:var(--green);border-color:var(--green);color:#fff;font-weight:700}button:disabled{opacity:.5;cursor:default}
       button.close{font-size:21px;line-height:1;width:34px;height:34px;padding:0;background:var(--light);color:#102f32}
       :focus-visible{outline:2px solid #006d66;outline-offset:2px}.close:focus-visible{outline-color:var(--ink)}
       input,textarea{font:inherit;border:1px solid #a0cec7;border-radius:5px;padding:8px;width:100%;color:inherit;background:white}
@@ -624,7 +624,7 @@
       #${BAR} .au-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       #${BAR} .au-products{grid-template-columns:repeat(4,minmax(0,1fr))}
       #${BAR} button,#${BAR} a{float:none!important;position:static!important;margin:0!important;min-width:0;box-shadow:none;letter-spacing:normal;text-transform:none;font:600 13px/1.3 Arial,sans-serif;cursor:pointer;border-radius:5px;display:inline-flex!important;align-items:center;justify-content:center;text-decoration:none}
-      #${BAR} .au-buttons button{width:100%;min-height:40px;height:auto!important;padding:9px 12px!important;background:#09cbbe!important;color:#102f32!important;border:1px solid #09cbbe!important;white-space:normal}
+      #${BAR} .au-buttons button{width:100%;min-height:40px;height:auto!important;padding:9px 12px!important;background:#09cbbe!important;color:#fff!important;border:1px solid #09cbbe!important;white-space:normal}
       #${BAR} .au-buttons button:hover{background:#08b9ad!important;border-color:#08b9ad!important}
       #${BAR} button.au-settings,#${BAR} a{width:auto;min-height:32px;height:auto!important;padding:6px 10px!important;background:#ebfaf8!important;color:#102f32!important;border:1px solid #a0cec7!important;white-space:nowrap}
       #${BAR} button:focus-visible,#${BAR} a:focus-visible{outline:3px solid #006d66!important;outline-offset:2px}
@@ -632,7 +632,7 @@
       #luxi-au-quote-inline:not(#${BAR} *){display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:8px;vertical-align:middle}
       #luxi-au-quote-inline:not(#${BAR} *) .au-label{display:none}
       #luxi-au-quote-inline:not(#${BAR} *) .au-buttons{display:inline-flex;flex-wrap:wrap;gap:8px}
-      #luxi-au-quote-inline:not(#${BAR} *) button,#luxi-au-memo-inline:not(#${BAR} *){display:inline-flex!important;position:static!important;float:none!important;align-items:center;min-height:34px;padding:0 14px!important;background:#09cbbe!important;color:#102f32!important;border:1px solid #09cbbe!important;border-radius:4px;font:700 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
+      #luxi-au-quote-inline:not(#${BAR} *) button,#luxi-au-memo-inline:not(#${BAR} *){display:inline-flex!important;position:static!important;float:none!important;align-items:center;min-height:34px;padding:0 14px!important;background:#09cbbe!important;color:#fff!important;border:1px solid #09cbbe!important;border-radius:4px;font:700 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
       #luxi-au-memo-inline:not(#${BAR} *){margin:0 0 4px 8px;vertical-align:middle}
       #${BAR} .au-buttons:empty,#${BAR} .au-groups>div:has(.au-buttons:empty){display:none}
       @media(max-width:1050px){#${BAR} .au-groups{grid-template-columns:1fr;gap:12px}}

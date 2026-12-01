@@ -66,9 +66,13 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await bar.waitFor();assert.equal(await page.evaluate(()=>window.requests.length),0,'No external calls before a configured module is opened');
    assert.equal(await page.locator('#scan + #luxi-au-quote-inline').count(),1);
    assert.equal(await page.locator('label[for="quote-memo"] + #luxi-au-memo-inline').count(),1);
+   for(const name of ['Install Fees','Custom Products','Quote Memo']){
+    assert.equal(await page.getByRole('button',{name,exact:true}).evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
+   }
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-SERVICE',{exact:true}).waitFor();
    const installDialog=page.getByRole('dialog',{name:'Installation Fees'});
+   assert.equal(await installDialog.getByRole('button',{name:'Add',exact:true}).first().evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
    assert.equal(await installDialog.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(9, 203, 190)');
    assert.equal(await installDialog.getByRole('row').nth(1).innerText(),'Common / Call Outs'.toUpperCase());
    assert.equal(await installDialog.getByRole('row').nth(2).getByRole('cell').first().getByRole('button',{name:'Add'}).count(),1);
