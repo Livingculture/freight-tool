@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living Copy SKU
 // @namespace    livingculture
-// @version      1.3
+// @version      1.4
 // @description  Adds a button to Luxi Living product pages to copy the current product SKU.
 // @match        https://luxiliving.com.au/products/*
 // @match        https://www.luxiliving.com.au/products/*
@@ -311,8 +311,8 @@
           min-height: 36px;
           padding: 7px 13px;
           color: #fff;
-          background: #ff716a;
-          border: 1px solid #ff716a;
+          background: #e00018;
+          border: 1px solid #e00018;
           border-radius: 9px;
           box-shadow: 0 6px 16px rgba(0,0,0,.14);
           font: 800 14px Arial, sans-serif;
@@ -323,13 +323,13 @@
         }
 
         #luxi-copy-sku-button:hover {
-          background: #e85e58;
-          border-color: #e85e58;
+          background: #c80016;
+          border-color: #c80016;
         }
 
         #luxi-copy-sku-button:active {
-          background: #cd4d48;
-          border-color: #cd4d48;
+          background: #af0013;
+          border-color: #af0013;
         }
       </style>
 
