@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.13
+// @version      0.1.14
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -36,15 +36,13 @@
     {key:'memo',label:'Quote Memo',kind:'text'},
     {key:'install',label:'Install Fees',kind:'products'},
     {key:'custom',label:'Custom Products',kind:'products'},
-    {key:'promo',label:'Promo Summary',kind:'products'},
-    {key:'newProducts',label:'New Products',kind:'products'}
+    {key:'promo',label:'Promo Summary',kind:'products'}
   ];
   const previousInstallSource = 'https://docs.google.com/spreadsheets/d/1NiLU545Ho054OMNqmfc_9QImAAeniFlH/edit';
   const defaults = {
     memo:'https://docs.google.com/document/d/1kloptIzIxnszJzdyIA0OAfRZjUqpRC9a4CIpPd7O19E/edit',
     install:previousInstallSource + '?gid=186466926#gid=186466926',
-    custom:'https://drive.google.com/file/d/1SUYfrfm3Dw6qbLWbEPTJZQav7xeqqWpV/view',
-    newProducts:'https://drive.google.com/drive/folders/1Ce__j6k9q1Mcpus_2cADfYzrNoGl07zp'
+    custom:'https://drive.google.com/file/d/1SUYfrfm3Dw6qbLWbEPTJZQav7xeqqWpV/view'
   };
   let settings = readSettings(), scheduled = false, activeRequest = null, dialogEpoch = 0;
   const clean = value => String(value || '').replace(/\s+/g,' ').trim();
@@ -598,13 +596,13 @@
   function mount() {
     scheduled=false;
     const isLuxi = luxiAccount();
-    const stockStyleId = 'luxi-au-hide-caribbean-stock';
-    const stockStyle = document.getElementById(stockStyleId);
-    if (isLuxi && !stockStyle) {
-      const style = make('style', '#lc-caribbean-stock-button, #lc-caribbean-stock-preview-button { display:none !important }');
-      style.id = stockStyleId;
+    const hiddenToolsStyleId = 'luxi-au-hide-unused-tools';
+    const hiddenToolsStyle = document.getElementById(hiddenToolsStyleId);
+    if (isLuxi && !hiddenToolsStyle) {
+      const style = make('style', '#lc-caribbean-stock-button, #lc-caribbean-stock-preview-button, #lc-cin7-new-products-button, #lc-cin7-new-products-overlay { display:none !important }');
+      style.id = hiddenToolsStyleId;
       document.head.append(style);
-    } else if (!isLuxi) stockStyle?.remove();
+    } else if (!isLuxi) hiddenToolsStyle?.remove();
     if(!enabled(isLuxi)){document.querySelectorAll('[data-luxi-au-tools]').forEach(node=>node.remove());if(document.getElementById(MODAL))closeDialog();return;}
     const existing = document.getElementById(BAR);
     if(existing && document.getElementById('luxi-au-quote-inline') && document.getElementById('luxi-au-memo-inline')){
@@ -622,7 +620,7 @@
       #${BAR} .au-groups{display:grid;grid-template-columns:1fr 2fr;gap:20px;margin-top:10px}
       #${BAR} .au-label{font:600 11px/1.4 Arial,sans-serif;color:#597379;margin-bottom:6px}
       #${BAR} .au-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-      #${BAR} .au-products{grid-template-columns:repeat(4,minmax(0,1fr))}
+      #${BAR} .au-products{grid-template-columns:repeat(3,minmax(0,1fr))}
       #${BAR} button,#${BAR} a{float:none!important;position:static!important;margin:0!important;min-width:0;box-shadow:none;letter-spacing:normal;text-transform:none;font:600 13px/1.3 Arial,sans-serif;cursor:pointer;border-radius:5px;display:inline-flex!important;align-items:center;justify-content:center;text-decoration:none}
       #${BAR} .au-buttons button{width:100%;min-height:40px;height:auto!important;padding:9px 12px!important;background:#09cbbe!important;color:#fff!important;border:1px solid #09cbbe!important;white-space:normal}
       #${BAR} .au-buttons button:hover{background:#08b9ad!important;border-color:#08b9ad!important}
@@ -640,9 +638,9 @@
     const header=make('div');header.className='au-header';
     const sources=button('AU Sources',setup);sources.className='au-settings';header.append(make('strong','Luxi Living AU'),sources);
     const groups=make('div');groups.className='au-groups';groups.id='luxi-au-quote-inline';groups.dataset.luxiAuTools='';
-    for(const [title,kinds] of [['Quote text',['comments','memo']],['Products & pricing',['install','custom','promo','newProducts']]]){
+    for(const [title,kinds] of [['Quote text',['comments','memo']],['Products & pricing',['install','custom','promo']]]){
       const group=make('div');group.setAttribute('role','group');group.setAttribute('aria-label',title);group.append(make('div',title));group.firstElementChild.className='au-label';
-      const actions=make('div');actions.className=kinds.length===4?'au-buttons au-products':'au-buttons';
+      const actions=make('div');actions.className=kinds.includes('install')?'au-buttons au-products':'au-buttons';
       for(const module of modules.filter(item=>kinds.includes(item.key))){
         const control = button(module.label,()=>openModule(module));
         if(module.key==='memo'){control.id='luxi-au-memo-inline';control.dataset.auMemo='';control.dataset.luxiAuTools='';}

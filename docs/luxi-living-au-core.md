@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.13).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.14).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
@@ -34,7 +34,6 @@ can still add its own New Zealand tools independently of this Australian script.
   2026 PDF. Add selects the product and fills its base rate when Core exposes
   the quote-line price field. Review quantity, minimum sizes and surcharges
   using the linked original PDF before saving.
-- New Products: opens the Australian Product Update folder.
 - Promo Summary: available for an Australian source to be configured; no promo
   summary spreadsheet has yet been identified in the supplied folder.
 - AU Sources settings, Luxi website and AU shared-folder links. External data loads only when a
