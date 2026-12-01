@@ -8,32 +8,42 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
  const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL || undefined});
  try{
   const gmail=await browser.newPage();
-  await gmail.route('https://mail.google.com/**',route=>route.fulfill({contentType:'text/html',body:
-   ['draft-a','draft-b'].map(id=>'<div role="dialog" id="'+id+'"><div contenteditable="true" aria-label="Message Body">Draft</div><button command="+Att">Attach files</button><input type="file" hidden></div>').join('')}));
+  await gmail.route('https://mail.google.com/**',route=>route.request().url().endsWith('/au-test.js')
+   ? route.fulfill({contentType:'application/javascript',body:source})
+   : route.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':"require-trusted-types-for 'script'; trusted-types 'none'"},
+    body:'<script defer src="/au-test.js"></script><script defer src="/au-test.js"></script>'+['draft-a','draft-b'].map(id=>'<div role="dialog" id="'+id+'"><div contenteditable="true" aria-label="Message Body">Draft</div><div class="toolbar"><button aria-label="Attach files">Alternate</button><button command="+Att">Attach files</button><button data-tooltip="Attach files">Alternate</button></div><input type="file" hidden></div>').join('')}));
   await gmail.goto('https://mail.google.com/mail/u/0/');
   await gmail.evaluate(()=>{
-   window.attachments=[];
+   window.attachments=[];window.requests=[];
    document.addEventListener('change',event=>{
     if(event.target.type==='file')window.attachments.push([event.target.parentElement.id,[...event.target.files].map(file=>file.name)]);
    });
    window.GM_xmlhttpRequest=options=>{
     const url=new URL(options.url);
-    if(url.hostname==='drive.google.com' && url.pathname.endsWith('/1Vw34x70bKRMYUY2n2KstHsKKTaYddPMP')){
-     options.onload({status:200,responseText:'<div data-id="AU-guide-test-id-12345"><span aria-label="Pergola guide.pdf PDF Shared" data-handled-by-drag-and-drop></span></div><div data-id="AU-other-test-id-12345"><span aria-label="Other.docx Shared" data-handled-by-drag-and-drop></span></div>'});
-    }else if(url.hostname==='drive.usercontent.google.com' && url.searchParams.get('id')==='AU-guide-test-id-12345'){
+    window.requests.push(options.url);
+    if(url.hostname==='drive.usercontent.google.com' && url.searchParams.get('id')==='1es830L100ZtxunHr2M4osQyaO3eceRww'){
      options.onload({status:200,response:new TextEncoder().encode('%PDF-1.4').buffer});
     }else throw new Error('Unexpected URL '+url);
    };
   });
-  await gmail.addScriptTag({content:source});
+  assert.equal(await gmail.getByRole('button',{name:'Care Guides (AU)'}).count(),2,'One picker per draft despite multiple Gmail attach controls');
+  await gmail.evaluate(()=>{
+   const toolbar=document.querySelector('#draft-a .toolbar');
+   const old=toolbar.querySelector('[command="+Att"]');
+   const replacement=old.cloneNode(true);
+   old.replaceWith(replacement);
+   toolbar.append(replacement.cloneNode(true));
+  });
+  await gmail.waitForFunction(()=>document.querySelectorAll('#draft-a .luxi-au-care-guides').length===1);
   assert.equal(await gmail.locator('#draft-a').getByRole('button',{name:'Care Guides (AU)'}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(9, 203, 190)');
   await gmail.locator('#draft-a').getByRole('button',{name:'Care Guides (AU)'}).click();
   const guides=gmail.getByRole('dialog',{name:'Australian Care Guides'});
-  assert.equal(await guides.getByRole('checkbox').count(),1);
-  await guides.getByRole('checkbox',{name:'Pergola guide.pdf'}).check();
+  assert.equal(await guides.getByRole('checkbox').count(),7);
+  assert.deepEqual(await gmail.evaluate(()=>window.requests),[],'Open the picker without parsing or fetching a Drive page');
+  await guides.getByRole('checkbox',{name:'Pergola care and maintenance instruction LL.pdf'}).check();
   await guides.getByRole('button',{name:'Attach selected PDFs'}).click();
   await guides.waitFor({state:'detached'});
-  assert.deepEqual(await gmail.evaluate(()=>window.attachments),[['draft-a',['Pergola guide.pdf']]]);
+  assert.deepEqual(await gmail.evaluate(()=>window.attachments),[['draft-a',['Pergola care and maintenance instruction LL.pdf']]]);
   await gmail.close();
   for(const scenario of ['luxi','other-account','unknown-account','omni','order-tab']){
    const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];

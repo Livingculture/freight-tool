@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.19
+// @version      0.1.20
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -716,11 +716,24 @@
 (function () {
   'use strict';
   if (location.origin !== 'https://mail.google.com' || window.top !== window.self) return;
+  const activeFlag = 'data-luxi-au-care-guides-active';
+  if (document.documentElement.hasAttribute(activeFlag)) return;
+  document.documentElement.setAttribute(activeFlag,'');
 
   const folder = 'https://drive.google.com/drive/folders/1Vw34x70bKRMYUY2n2KstHsKKTaYddPMP';
+  const guides = [
+    {id:'1owQnLz9uE6m0c8G_f5jYmi0jxgSSrQ0S',name:'Carport care and maintenance instruction LL.pdf'},
+    {id:'1vIOhO21Ey7eODJeCLl-efyMIlDngz5Py',name:'Fibre Cement Furniture maintenance instruction LL.pdf'},
+    {id:'1ToX2Dlgy05_rqyHzY9_sBTIxzs1ufcdd',name:'Maintenance Guide For Aluminium Furniture-LL.pdf'},
+    {id:'1iouLh9xfBu6xn9D0BYH7QLf4vvNXSb8i',name:'Patio cover care and maintenance instruction LL.pdf'},
+    {id:'1es830L100ZtxunHr2M4osQyaO3eceRww',name:'Pergola care and maintenance instruction LL.pdf'},
+    {id:'1UFqfGlISX8ar7o1dS0mmokwOLoPWonmX',name:'Sunbrella® Fabric care and maintenance instruction LL.pdf'},
+    {id:'1tVgibQgqGwfpS1Ilk6oFV33VqbqascZN',name:'Teak care and maintenance instruction LL.pdf'}
+  ];
   const attachSelector = '[command="+Att"],[aria-label="Attach files"],[data-tooltip="Attach files"]';
   const bodySelector = '[contenteditable="true"][aria-label="Message Body"],[contenteditable="true"][role="textbox"]';
   const buttonClass = 'luxi-au-care-guides';
+  const composeButtons = new WeakMap();
   const visible = element => Boolean(element.getClientRects().length && getComputedStyle(element).visibility === 'visible');
 
   function make(tag, text) {
@@ -730,13 +743,13 @@
     return element;
   }
 
-  function request(url, responseType = 'text') {
+  function requestPdf(url) {
     return new Promise((resolve, reject) => {
       GM_xmlhttpRequest({
-        method: 'GET', url, responseType, anonymous: true, timeout: 20000,
+        method: 'GET', url, responseType: 'arraybuffer', anonymous: true, timeout: 20000,
         onload(response) {
           if (response.status >= 200 && response.status < 300) {
-            resolve(responseType === 'text' ? response.responseText : response.response);
+            resolve(response.response);
           } else reject(new Error('Google Drive returned HTTP ' + response.status + '.'));
         },
         onerror: () => reject(new Error('Could not reach Google Drive.')),
@@ -745,38 +758,40 @@
     });
   }
 
-  async function listGuides() {
-    const html = await request(folder);
-    const page = new DOMParser().parseFromString(html, 'text/html');
-    const files = new Map();
-    for (const label of page.querySelectorAll('[aria-label][data-handled-by-drag-and-drop]')) {
-      const name = label.getAttribute('aria-label').match(/^(.+\.pdf) PDF(?:\s|$)/i)?.[1];
-      const id = label.closest('[data-id]')?.dataset.id;
-      if (name && /^[\w-]{20,}$/.test(id || '')) files.set(id, {id, name});
-    }
-    if (!files.size) throw new Error('No PDFs could be read from the folder. Open it in Drive to check the guides.');
-    return [...files.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }
-
   async function downloadGuide({id, name}) {
-    const data = await request('https://drive.usercontent.google.com/download?export=download&id=' + encodeURIComponent(id), 'arraybuffer');
+    const data = await requestPdf('https://drive.usercontent.google.com/download?export=download&id=' + encodeURIComponent(id));
     if (new TextDecoder().decode(data?.slice(0, 5)) !== '%PDF-') {
       throw new Error('Google Drive did not return a PDF for ' + name + '.');
     }
     return new File([data], name, {type: 'application/pdf'});
   }
 
-  function composeFor(control) {
+  function composeEditor(control) {
     for (let root = control.parentElement; root && root !== document.body; root = root.parentElement) {
       const editors = [...root.querySelectorAll(bodySelector)].filter(visible);
-      if (editors.length === 1) return {root, editor: editors[0]};
+      if (editors.length === 1) return editors[0];
       if (editors.length > 1 || root.matches('[role="dialog"],[role="listitem"]')) break;
     }
     return null;
   }
 
-  function attachmentInput(control, editor) {
-    if (!control.isConnected || composeFor(control)?.editor !== editor) return null;
+  function composeControls() {
+    const controls = new Map();
+    for (const control of document.querySelectorAll(attachSelector)) {
+      if (!visible(control) || control.parentElement?.closest(attachSelector)) continue;
+      const editor = composeEditor(control);
+      if (!editor) continue;
+      const current = controls.get(editor);
+      if (!current || (!current.matches('[command="+Att"]') && control.matches('[command="+Att"]'))) {
+        controls.set(editor, control);
+      }
+    }
+    return controls;
+  }
+
+  function attachmentInput(editor) {
+    const control = composeControls().get(editor);
+    if (!control) return null;
     for (let root = control.parentElement; root && root !== document.body; root = root.parentElement) {
       if ([...root.querySelectorAll(bodySelector)].filter(visible).some(body => body !== editor)) break;
       const inputs = [...root.querySelectorAll('input[type="file"]:not([disabled])')];
@@ -786,9 +801,8 @@
     return null;
   }
 
-  async function openGuides(control) {
-    const compose = composeFor(control);
-    if (!compose) return;
+  function openGuides(editor) {
+    if (!composeControls().has(editor)) return;
     const panel = make('dialog');
     panel.setAttribute('aria-label', 'Australian Care Guides');
     panel.style.cssText = 'width:min(490px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:18px;border:1px solid #a0cec7;border-radius:12px;color:#102f32;background:#fff;box-shadow:0 12px 44px #102f3244;font:14px/1.5 Arial,sans-serif';
@@ -796,7 +810,7 @@
     header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:18px;margin:-18px -18px 8px;padding:12px 18px;background:#09cbbe;color:#102f32';
     header.append(title, close);
     const list = make('div'), actions = make('div'), attach = make('button', 'Attach selected PDFs');
-    const status = make('p', 'Loading care guides…'), link = make('a', 'Open folder in Drive');
+    const status = make('p'), link = make('a', 'Open folder in Drive');
     status.setAttribute('role', 'status');
     link.href = folder;link.target = '_blank';link.rel = 'noopener noreferrer';
     actions.style.cssText = 'display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap';
@@ -808,57 +822,57 @@
     panel.append(header, list, actions, status);
     document.body.append(panel);panel.showModal();
     panel.addEventListener('close', () => panel.remove(), {once: true});
-    try {
-      const guides = await listGuides();
-      if (!panel.open) return;
-      const choices = guides.map(guide => {
-        const label = make('label'), checkbox = make('input');
-        label.style.cssText = 'display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid #cee5e2';
-        checkbox.type = 'checkbox';label.append(checkbox, document.createTextNode(guide.name));list.append(label);
-        return {guide, checkbox};
-      });
-      list.onchange = () => { attach.disabled = !choices.some(({checkbox}) => checkbox.checked); };
-      status.textContent = '';
-      attach.onclick = async () => {
-        attach.disabled = true;
-        for (const {checkbox} of choices) checkbox.disabled = true;
-        status.textContent = 'Downloading selected PDFs…';
-        try {
-          const selected = choices.filter(({checkbox}) => checkbox.checked);
-          const transfer = new DataTransfer();
-          for (const {guide} of selected) {
-            if (!panel.open) return;
-            transfer.items.add(await downloadGuide(guide));
-          }
+    const choices = guides.map(guide => {
+      const label = make('label'), checkbox = make('input');
+      label.style.cssText = 'display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid #cee5e2';
+      checkbox.type = 'checkbox';label.append(checkbox, document.createTextNode(guide.name));list.append(label);
+      return {guide, checkbox};
+    });
+    list.onchange = () => { attach.disabled = !choices.some(({checkbox}) => checkbox.checked); };
+    attach.onclick = async () => {
+      attach.disabled = true;
+      for (const {checkbox} of choices) checkbox.disabled = true;
+      status.textContent = 'Downloading selected PDFs…';
+      try {
+        const selected = choices.filter(({checkbox}) => checkbox.checked);
+        const transfer = new DataTransfer();
+        for (const {guide} of selected) {
           if (!panel.open) return;
-          const input = attachmentInput(control, compose.editor);
-          if (!input) throw new Error('Gmail’s attachment field is unavailable. Use the paperclip and attach the PDFs from Drive.');
-          input.files = transfer.files;
-          input.dispatchEvent(new Event('input', {bubbles: true}));
-          input.dispatchEvent(new Event('change', {bubbles: true}));
-          panel.close();
-        } catch (error) {
-          status.textContent = error.message;
-          for (const {checkbox} of choices) checkbox.disabled = false;
-          attach.disabled = false;
+          transfer.items.add(await downloadGuide(guide));
         }
-      };
-    } catch (error) {
-      status.textContent = error.message;
-    }
+        if (!panel.open) return;
+        const input = attachmentInput(editor);
+        if (!input) throw new Error('Gmail’s attachment field is unavailable. Use the paperclip and attach the PDFs from Drive.');
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('input', {bubbles: true}));
+        input.dispatchEvent(new Event('change', {bubbles: true}));
+        panel.close();
+      } catch (error) {
+        status.textContent = error.message;
+        for (const {checkbox} of choices) checkbox.disabled = false;
+        attach.disabled = false;
+      }
+    };
   }
 
   let scheduled = false;
   function mount() {
     scheduled = false;
-    for (const control of document.querySelectorAll(attachSelector)) {
-      if (!visible(control) || control.parentElement?.closest(attachSelector) ||
-          control.previousElementSibling?.classList.contains(buttonClass) || !composeFor(control)) continue;
-      const button = make('button', 'Care Guides (AU)');
-      button.className = buttonClass;
-      button.style.cssText = 'margin:0 4px;padding:5px 9px;border:0;border-radius:14px;background:#09cbbe;color:#102f32;font:700 12px Arial,sans-serif;white-space:nowrap;cursor:pointer';
-      button.onclick = () => openGuides(control);
-      control.before(button);
+    const mounted = new Set();
+    for (const [editor,control] of composeControls()) {
+      let button = composeButtons.get(editor);
+      if (!button) {
+        button = make('button', 'Care Guides (AU)');
+        button.className = buttonClass;
+        button.style.cssText = 'margin:0 4px;padding:5px 9px;border:0;border-radius:14px;background:#09cbbe;color:#102f32;font:700 12px Arial,sans-serif;white-space:nowrap;cursor:pointer';
+        button.onclick = () => openGuides(editor);
+        composeButtons.set(editor,button);
+      }
+      if (button.parentElement !== control.parentElement) control.before(button);
+      mounted.add(button);
+    }
+    for (const button of document.querySelectorAll('.'+buttonClass)) {
+      if (!mounted.has(button)) button.remove();
     }
   }
 
