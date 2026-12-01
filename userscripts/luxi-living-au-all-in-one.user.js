@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.18
+// @version      0.1.19
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -80,7 +80,7 @@
     const host=document.getElementById(MODAL),opener=host?.opener;
     host?.remove(); if(opener?.isConnected)opener.focus({preventScroll:true});
   }
-  function dialog(title) {
+  function dialog(title, compactMemo = false) {
     closeDialog();
     const opener=document.activeElement,host=make('div');host.id=MODAL;host.opener=opener;
     host.style.cssText='position:fixed;inset:0;z-index:2147483647';
@@ -89,6 +89,12 @@
       :host{font:14px/1.4 Arial,sans-serif;color:#102f32;--green:#09cbbe;--ink:#102f32;--line:#cee5e2;--light:#ebfaf8}*{box-sizing:border-box}
       .backdrop{position:absolute;inset:0;background:#193c3d59;display:flex;align-items:center;justify-content:center;padding:12px}
       section{display:flex;flex-direction:column;width:min(920px,100%);max-height:95vh;overflow:hidden;background:white;border:1px solid #a0cec7;border-radius:10px;box-shadow:0 18px 64px #102f3238}
+      .backdrop.memo{justify-content:flex-end;align-items:flex-start;background:transparent;padding:14px}
+      .memo section{width:min(340px,100%);max-height:min(78vh,690px);background:var(--light)}
+      .memo header{padding:9px 11px}.memo h2{font-size:18px}
+      .memo article{margin:8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:white}
+      .memo article textarea{display:block;margin-top:6px;height:92px;min-height:65px;font-size:12px}
+      .memo article .row{margin-bottom:0}.memo .search-row,.memo .source-info{padding:7px 10px}
       header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--green);color:var(--ink)}h2{font-size:21px;margin:0}
       main{overflow:auto;padding:0 16px 14px}main.catalog{display:flex;flex-direction:column;overflow:hidden;padding:0}
       button,a{font:inherit}button{border:1px solid #a0cec7;border-radius:5px;background:white;color:var(--ink);padding:6px 10px;cursor:pointer}
@@ -109,6 +115,8 @@
       a{color:var(--ink)}article{padding:10px 14px;border-bottom:1px solid var(--line)}pre{margin:5px 0;white-space:pre-wrap;font:inherit}
       .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}@media(max-width:650px){.grid{grid-template-columns:1fr}.backdrop{padding:6px}th,td{padding:5px}}
     </style><div class="backdrop"><section role="dialog" aria-modal="true" aria-labelledby="title"><header><h2 id="title"></h2><button type="button" class="close" aria-label="Close">×</button></header><main></main></section></div>`;
+    const backdrop=root.querySelector('.backdrop');
+    if(compactMemo)backdrop.classList.add('memo');
     root.querySelector('h2').textContent=title;
     root.querySelector('.close').onclick=closeDialog;
     root.querySelector('.backdrop').onclick=event=>{if(event.target===event.currentTarget)closeDialog();};
@@ -224,7 +232,8 @@
     const editorSelector='textarea,[contenteditable="true"]';
     const editors=[...document.querySelectorAll(editorSelector)].filter(target =>
       visible(target) && !target.matches(':disabled,[readonly],[aria-disabled="true"],[aria-readonly="true"]') &&
-      !target.closest(`#${MODAL},[data-luxi-au-tools]`));
+      !target.closest(`#${MODAL},[data-luxi-au-tools],[aria-hidden="true"]`) &&
+      getComputedStyle(target).opacity!=='0');
     const captionMatches=label => wanted.test(clean(label.textContent));
     const linked=editors.filter(target =>
       wanted.test(clean(target.getAttribute('aria-label'))) ||
@@ -234,6 +243,20 @@
         return label && captionMatches(label);
       }));
     if(linked.length)return linked;
+
+    // Core's outlined controls can keep the memo caption in a decorative fieldset.
+    if(kind==='memo'){
+      const outlined=new Set();
+      for(const legend of document.querySelectorAll('fieldset > legend')){
+        if(!captionMatches(legend) || !visible(legend.parentElement))continue;
+        const fieldset=legend.parentElement;
+        const inside=editors.filter(editor=>fieldset.contains(editor));
+        const candidates=inside.length?inside:editors.filter(editor=>
+          fieldset.parentElement.contains(editor) && !editor.closest('table,[role="grid"]'));
+        if(candidates.length===1)outlined.add(candidates[0]);
+      }
+      if(outlined.size)return [...outlined];
+    }
 
     // Core also renders plain captions above the editor in a separate wrapper.
     const captions=[...document.querySelectorAll('label,legend,div,span,p,strong,b,h3,h4,h5,h6')].filter(label =>
@@ -250,7 +273,17 @@
         break;
       }
     }
-    return [...targets];
+    if(targets.size || kind!=='memo')return [...targets];
+
+    // Match the visible caption to the unique aligned multiline field, as in the NZ picker.
+    return editors.filter(editor=>{
+      if(editor.closest('table,[role="grid"]'))return false;
+      const bounds=editor.getBoundingClientRect();
+      return bounds.height>=45 && captions.some(caption=>{
+        const label=caption.getBoundingClientRect();
+        return Math.abs(bounds.left-label.left)<=40 && bounds.top>=label.top-20 && bounds.top<=label.bottom+36;
+      });
+    });
   }
   function fillText(kind,text,status) {
     if(!enabled()){closeDialog();return;}
@@ -261,7 +294,14 @@
     if(target instanceof HTMLTextAreaElement)Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(target,text);
     else if(target.isContentEditable)target.textContent=text;
     else{status.textContent='Use Copy and paste into the correct Core field.';return;}
-    target.dispatchEvent(new Event('input',{bubbles:true}));target.dispatchEvent(new Event('change',{bubbles:true}));
+    target.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));
+    target.dispatchEvent(new Event('change',{bubbles:true}));
+    if(kind==='memo'){
+      closeDialog();
+      target.scrollIntoView({block:'nearest'});
+      target.focus({preventScroll:true});
+      return;
+    }
     status.textContent='Text entered. Review it in Core before saving.';
   }
   function quoteProductCells() {
@@ -486,9 +526,15 @@
       if(isText){
         for(const row of filtered){
           const article=make('article'),text=row.text || row.comment || row.memo || '';
-          article.append(make('strong',row.title || row.name || ''),make('pre',text));
+          const title=make('strong',row.title || row.name || '');
+          const preview=make(module.key==='memo'?'textarea':'pre',text);
+          if(module.key==='memo'){
+            preview.readOnly=true;
+            preview.setAttribute('aria-label',title.textContent || 'Quote memo preview');
+          }
+          article.append(title,preview);
           const actions=make('div');actions.className='row';
-          actions.append(button('Fill field',()=>fillText(module.key,text,status),true),button('Copy',()=>copy(text,status)));
+          actions.append(button(module.key==='memo'?'Fill Quote Memo':'Fill field',()=>fillText(module.key,text,status),true),button('Copy',()=>copy(text,status)));
           article.append(actions);result.append(article);
         }
         return;
@@ -539,7 +585,7 @@
   function openModule(module) {
     if(!enabled())return;
     if(module.key==='comments' && !settings.comments){commentBuilder();return;}
-    const main=dialog(module.key==='install'?'Installation Fees':module.label),raw=settings[module.key];
+    const main=dialog(module.key==='install'?'Installation Fees':module.label,module.key==='memo'),raw=settings[module.key];
     if(!raw){main.append(make('p','The Australian source has not been configured yet.'),button('Set Australian source',setup));return;}
     let info;try{info=sourceInfo(raw);}catch(error){main.append(make('p',error.message),button('Edit source',setup));return;}
     const original=make('a','Open Australian source');original.href=raw;original.target='_blank';original.rel='noopener noreferrer';main.append(original);
