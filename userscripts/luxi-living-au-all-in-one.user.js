@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.10
+// @version      0.1.11
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -373,6 +373,74 @@
     return cell ? {cell, row:null, price:-1} : null;
   }
 
+  // Rates and product codes checked against the four-page AU Customised Products Oct26 PDF.
+  const customProductCatalog = [
+    ['Pergolas','per m²',[
+      ['SK-00957','Baltic Manual Pergola','799','Minimum 9 m². Standard black, charcoal, white or charcoal frame with white louvres. Custom colours +15%.'],
+      ['SK-00958','Baltic Motorised Pergola','880','Minimum 9 m². Standard black, charcoal, white or charcoal frame with white louvres. Custom colours +15%.'],
+      ['SK-02315','Atlantic Pergola (LC150)','779','Minimum 6 m². Length ≤ 5858.2 mm and width ≤ 3000 mm. Black, white or charcoal.'],
+      ['SK-02326','Caspian Motorised Pergola (LC150)','880','Minimum 6 m². Length ≤ 7800 mm and width ≤ 3600 mm. Black, white or charcoal.'],
+      ['SK-00953','Tasman Pergola','1075','Minimum 12 m². Length ≤ 8000 mm and width ≤ 4000 mm. Custom colours +20%. See post conditions in the PDF.'],
+      ['SK-00960','Pacific Pergola','1459','Minimum 9 m². No middle post at lengths ≤ 6000 mm. Custom colours +20%. See post conditions in the PDF.'],
+      ['SK-00959','Mediterranean PRO-MAX Pergola','3165','Minimum 9 m². Custom colours +20%.'],
+      ['SK-01955','Mediterranean-SKY Motorised','1840','Minimum 12 m². White or charcoal. Custom colours +15%.'],
+      ['SK-02107','Dover Motorised PVC Pergola','690','Minimum 12 m². Dark grey frame. White, beige or grey fabric. Custom fabric colours +15%. See post and size limits in the PDF.']
+    ]],
+    ['Doors, shutters and screens','per m²',[
+      ['SK-01956','Aluminium Shutter Sliding Door','590','Width 1500–3800 mm. Height ≤ 2700 mm.'],
+      ['SK-01957','Aluminium Shutter Wall','550','Minimum 2 m². Width ≤ 1280 mm and height ≤ 2700 mm.'],
+      ['SK-01958','Patterned Privacy Panel','350','Minimum 2 m². Width ≤ 900 mm and height ≤ 2700 mm.'],
+      ['SK-01959','Slatted Privacy Wall','230','Minimum 2 m². Width ≤ 2400 mm and height ≤ 2700 mm.'],
+      ['SK-01960','Tongue and Groove Privacy Screen','270','Minimum 2 m². Width ≤ 2400 mm and height ≤ 2700 mm.'],
+      ['SK-00962','Glass Sliding Door','590','Height ≤ 2700 mm. Lock in place of handle +$80 each.'],
+      ['SK-00963','Bifold Shutter Wall','829','Width ≤ 5600 mm and height ≤ 2700 mm. Check folding options in the PDF.'],
+      ['SK-00964','Bifold Glass Door','700','Width ≤ 5600 mm and height ≤ 2700 mm. Check folding options in the PDF.']
+    ]],
+    ['Blinds','per m²',[
+      ['SK-00965','Manual Blind','259','Minimum 3 m². 0% or 30% openness +20%. Check size limits in the PDF.'],
+      ['SK-01073','Motorised Blind','389','Minimum 3 m². 0% or 30% openness +20%. Check size limits in the PDF.'],
+      ['SK-02154','PVC Manual Blind','679','Minimum 3 m². Width over 950 mm and up to 4000 mm. Height ≤ 2700 mm. Clear fabric.'],
+      ['SK-02155','PVC Motor Blind','689','Minimum 3 m². Width over 950 mm and up to 6000 mm. Height ≤ 3000 mm. Clear fabric.']
+    ]],
+    ['Patio covers, carports and roof shades','per m²',[
+      ['SK-02457','Coastal Patio Cover Quarter Window','330','Width ≤ 4 m.'],
+      ['SK-00961','Coastal Patio Cover','439','Minimum 9 m². Width ≤ 4 m.'],
+      ['SK-02459','Custom Urban Patio Cover Quarter Window','330','Width ≤ 4 m.'],
+      ['SK-02471','Custom Urban Premier Patio Cover','300','Minimum 9 m².'],
+      ['SK-02454','Urban Patio Cover','269','Minimum 9 m².'],
+      ['SK-02470','Custom Country Premier Patio Cover','300','Minimum 9 m².'],
+      ['SK-02455','Country Patio Cover','269','Minimum 9 m².'],
+      ['SK-02429','Carport','275','Minimum 12 m². Single carport width ≤ 3 m. Custom black frame +15%. See post conditions in the PDF.'],
+      ['SK-02156','Olympus Motorised Roof Shade','460','Minimum 8 m². Length and width 1200–6000 mm. Custom colours +15%.']
+    ]],
+    ['Window and door awnings','per m²',[
+      ['SK-02452','City Window Door Awning','330','Minimum 3 m² and 1 m projection. Width ≤ 2 m. Custom black frame +15%.'],
+      ['SK-02453','Country Window Door Awning','330','Minimum 3 m² and 1 m projection. Width ≤ 2 m. Custom black frame +15%.'],
+      ['SK-02113','Solar Window Awning','245','Maximum width 4 m and projection 2.5 m. Confirm minimum order measurement in the PDF. Custom colours +15%.']
+    ]],
+    ['Cassette awnings','per m',[
+      ['SK-02525','Fuji Manual','350','Widths 3–5 m. Maximum projection 3 m. Width must exceed or equal projection plus 0.5 m.'],
+      ['SK-02524','Etna Half Cassette','600','Widths 3–6 m. Maximum projection 3 m. Width must exceed or equal projection plus 0.5 m.'],
+      ['SK-02526','Rainier Full Cassette','800','Widths 3–5 m. Maximum projection 3 m. Width must exceed or equal projection plus 0.5 m.'],
+      ['SK-02527','Rainier Pro Full Cassette','850','Widths 5–7 m. Maximum projection 3.5 m. Width must exceed or equal projection plus 0.8 m.']
+    ]]
+  ].flatMap(([category,unit,items])=>items.map(([sku,product,price,notes])=>({category,unit,sku,product,price,notes})));
+
+  for (const [product, price, codes] of [
+    ['Tasman side post','349.99',['CS20954','CS20955','CS20956']],
+    ['Tasman middle post','349.99',['CS23434','CS23435','CS23436']],
+    ['Baltic side post','299.99',['CS22824','CS22825','CS22826']],
+    ['Baltic middle post','299.99',['CS22827','CS22828','CS22829']],
+    ['Atlantic side post','349.99',['CS22253','CS22254','CS22255']],
+    ['Caspian middle post','349.99',['CS22250','CS22251','CS22252']]
+  ]) {
+    const colours = ['Black','White','Charcoal'];
+    codes.forEach((sku,index)=>customProductCatalog.push({
+      sku,product:product+' – '+colours[index],price,unit:'per post',category:'3 m leg posts',
+      notes:'Longer steel posts are quoted individually.'
+    }));
+  }
+
   const installationGroups = [
     [/call[ -]?out|assessment|warranty|electrician/i, 'Common / Call Outs'],
     [/atlantic/i, 'Pergolas / Atlantic'],
@@ -389,7 +457,7 @@
   ];
 
   function renderRows(main,module,rows) {
-    const install=module.key==='install',isText=module.kind==='text';
+    const install=module.key==='install',custom=module.key==='custom',isText=module.kind==='text';
     const search=make('input');search.type='search';
     search.placeholder=install?'Search code, service or price':isText?'Search title or text':'Search code, product or price';
     search.setAttribute('aria-label','Search Australian source');
@@ -447,15 +515,16 @@
           const price=row.price || row.pricetier1 || '';
           const action=tr.insertCell(),code=tr.insertCell(),product=tr.insertCell(),amount=tr.insertCell();
           product.textContent=row.product || row.name || '';
-          const details=[row.unit,row.notes || row.memo].filter(Boolean).join(' · ');
+          const details=[custom?'':row.unit,row.notes || row.memo].filter(Boolean).join(' · ');
           if(details){const note=make('span',details);note.className='details';product.append(note);}
           amount.className='price';
           amount.textContent=price && /^\d+(?:\.\d{1,2})?$/.test(price)?currency.format(Number(price)):price;
+          if(custom && row.unit){const unit=make('span',row.unit);unit.className='details';amount.append(unit);}
           if(!sku)continue;
           const add=button('Add',async ()=>{
             if(main.dataset.adding)return;
             main.dataset.adding='true';add.disabled=true;
-            try{await addProduct(sku,price,install,status);}
+            try{await addProduct(sku,price,install || custom,status);}
             catch{status.textContent='Could not add the product. Review the quote line or click the code to copy it.';}
             finally{delete main.dataset.adding;add.disabled=false;}
           },true);
@@ -477,6 +546,11 @@
     let info;try{info=sourceInfo(raw);}catch(error){main.append(make('p',error.message),button('Edit source',setup));return;}
     const original=make('a','Open Australian source');original.href=raw;original.target='_blank';original.rel='noopener noreferrer';main.append(original);
     if(info.kind==='folder'){main.append(make('p','Open this Australian source folder to choose the current document.'));return;}
+    if(module.key==='custom' && info.kind==='file' && info.url===sourceInfo(defaults.custom).url){
+      const sourceBar=make('div');sourceBar.className='source-info';
+      sourceBar.append(make('p','October 2026 base rates. Review quantity, minimum sizes and surcharges before saving.'),original);
+      main.append(sourceBar);renderRows(main,module,customProductCatalog);return;
+    }
     if(info.kind==='file'){
       main.append(make('p','Original Australian document. Prices, units and conditions are shown as published in the source.'));
       const frame=make('iframe');frame.src=info.url;frame.title=module.label+' — Australian source';frame.style.cssText='width:100%;height:65vh;border:1px solid #cee5e2;margin-top:12px';main.append(frame);return;

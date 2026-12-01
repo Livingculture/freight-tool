@@ -104,7 +104,34 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    assert.equal(await page.getByRole('button',{name:'Copy',exact:true}).count(),3,'Separate memo sections from source document');
    await page.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Custom Products',exact:true}).click();
-   assert.match(await page.locator('#luxi-au-quote-dialog').locator('iframe').getAttribute('src'),/^https:\/\/drive.google.com\/file\/d\/.+\/preview$/);
+   const customDialog=page.getByRole('dialog',{name:'Custom Products'});
+   await customDialog.getByText('55 results',{exact:true}).waitFor();
+   const customCodes=await customDialog.locator('button.sku').allTextContents();
+   assert.equal(new Set(customCodes).size,55,'List each Australian SKU once');
+   assert.match(await customDialog.getByRole('link',{name:'Open Australian source'}).getAttribute('href'),/1SUYfrfm3Dw6qbLWbEPTJZQav7xeqqWpV/);
+   assert.equal(await customDialog.getByRole('row',{name:/SK-02525/}).getByText('per m',{exact:true}).count(),1);
+   assert.equal(await customDialog.getByRole('row',{name:/CS22824/}).getByRole('cell',{name:/\$299\.99.*per post/}).count(),1);
+   await customDialog.getByRole('searchbox').fill('SK-00957');
+   await customDialog.getByText('1 result',{exact:true}).waitFor();
+   assert.equal(await customDialog.getByText('per m²',{exact:true}).count(),1);
+   await customDialog.getByRole('button',{name:'Copy SKU SK-00957'}).click();
+   assert.equal(await page.evaluate(()=>window.copied),'SK-00957');
+   await page.evaluate(()=>{
+    const grid=document.getElementById('product').closest('table');
+    grid.insertAdjacentHTML('beforeend','<tr><td id="custom-product"><input id="custom-code"></td><td><input id="custom-price" value="10"></td></tr>');
+    document.getElementById('custom-code').addEventListener('input',event=>{
+     const rect=event.target.getBoundingClientRect(),option=document.createElement('div');
+     option.setAttribute('role','option');option.textContent='SK-00957 Baltic Manual Pergola';
+     option.style.cssText='position:fixed;left:'+rect.left+'px;top:'+rect.bottom+'px;width:180px;height:25px';
+     option.onclick=()=>{document.getElementById('custom-product').textContent=option.textContent;option.remove();};
+     document.body.append(option);
+    });
+   });
+   await customDialog.getByRole('button',{name:'Add',exact:true}).click();
+   await customDialog.getByText('Added SK-00957 at AUD 799. Review the line before saving.').waitFor();
+   assert.equal(await page.locator('#custom-price').inputValue(),'799');
+   assert.equal(await page.locator('#fee').inputValue(),'0','Leave earlier quote lines alone');
+   assert.equal(await page.evaluate(()=>window.saved),0);
    await page.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Custom Comments',exact:true}).click();
    await page.getByLabel('Product',{exact:true}).fill('Fictional custom product');
