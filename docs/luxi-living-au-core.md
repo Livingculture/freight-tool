@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.8).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.9).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
@@ -9,6 +9,10 @@ installer also matches Core domains, so leaving it installed in the same profile
 can still add its own New Zealand tools independently of this Australian script.
 
 ## Implemented
+
+- Gmail compose and reply windows show **Care Guides (AU)** beside the paperclip.
+  Select PDFs from the Australian Product maintenance manual folder and attach them
+  to the current draft.
 
 - Quote toolbar on `/Sale` in Cin7 Core when the current account selector shows
   Luxi Living / Luxi Living Pty Ltd. It is removed when the account or tab changes.
