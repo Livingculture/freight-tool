@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.5
+// @version      0.1.6
 // @description  Luxi Living Australia quote tools for Cin7 Core and Copy SKU on Luxi product pages.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -70,8 +70,8 @@
         return /^luxi living(?: pty ltd)?$/i.test(clean(text));
       });
   }
-  function enabled() {
-    return /^\/Sale\/?$/i.test(location.pathname) && !/tab(?:Order|Invoice|Pick|Pack|Ship|Credit|Restock|Financial)/i.test(location.hash) && luxiAccount();
+  function enabled(isLuxi = luxiAccount()) {
+    return /^\/Sale\/?$/i.test(location.pathname) && !/tab(?:Order|Invoice|Pick|Pack|Ship|Credit|Restock|Financial)/i.test(location.hash) && isLuxi;
   }
   function stopRequest() { activeRequest?.abort?.(); activeRequest=null; dialogEpoch++; }
   function closeDialog() {
@@ -422,7 +422,15 @@
 
   function mount() {
     scheduled=false;
-    if(!enabled()){document.querySelectorAll('[data-luxi-au-tools]').forEach(node=>node.remove());if(document.getElementById(MODAL))closeDialog();return;}
+    const isLuxi = luxiAccount();
+    const stockStyleId = 'luxi-au-hide-caribbean-stock';
+    const stockStyle = document.getElementById(stockStyleId);
+    if (isLuxi && !stockStyle) {
+      const style = make('style', '#lc-caribbean-stock-button, #lc-caribbean-stock-preview-button { display:none !important }');
+      style.id = stockStyleId;
+      document.head.append(style);
+    } else if (!isLuxi) stockStyle?.remove();
+    if(!enabled(isLuxi)){document.querySelectorAll('[data-luxi-au-tools]').forEach(node=>node.remove());if(document.getElementById(MODAL))closeDialog();return;}
     const existing = document.getElementById(BAR);
     if(existing && document.getElementById('luxi-au-quote-inline') && document.getElementById('luxi-au-memo-inline')){
       positionQuoteTools(existing);return;

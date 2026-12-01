@@ -13,7 +13,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`<header><select id="company" style="position:fixed;right:20px;top:20px;width:220px;height:32px">
     <option>${scenario==='other-account'?'Another Company Pty Ltd':scenario==='unknown-account'?'Choose account':'Luxi Living Pty Ltd'}</option><option>Another Company Pty Ltd</option><option>Luxi Living Pty Ltd</option></select></header>
     <div role="listbox" style="position:fixed;right:20px;top:70px"><span role="option"><a>Luxi Living Pty Ltd</a></span></div>
-    <main style="margin-top:200px"><section><h2>QUOTE</h2><div><button id="scan">Scan</button></div><label for="sale-comments">Comments</label><textarea id="sale-comments"></textarea><label for="quote-memo">Quote Memo</label><textarea id="quote-memo"></textarea><button id="save">Save</button></section></main>`}));
+    <main style="margin-top:200px"><section><h2>QUOTE</h2><button id="lc-caribbean-stock-button">Caribbean Stock</button><div><button id="scan">Scan</button></div><label for="sale-comments">Comments</label><textarea id="sale-comments"></textarea><label for="quote-memo">Quote Memo</label><textarea id="quote-memo"></textarea><button id="save">Save</button></section></main>`}));
    await page.goto(scenario==='omni'?'https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx':'https://inventory.dearsystems.com/Sale#'+(scenario==='order-tab'?'tabOrder':'tabQuote'));
    await page.evaluate(()=>{
     window.settings={'lc-install-fee-data-v4':'ignore NZ data'};window.requests=[];window.saved=0;document.getElementById('save').onclick=()=>window.saved++;
@@ -29,6 +29,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.copied=text}});
    });
    await page.addScriptTag({content:source});
+   assert.equal(await page.locator('#lc-caribbean-stock-button').isVisible(), !['luxi','order-tab'].includes(scenario));
    const bar=page.locator('#luxi-au-quote-tools');
    if(scenario!=='luxi'){
     assert.equal(await bar.count(),0,scenario);assert.deepEqual(await page.evaluate(()=>window.requests),[]);await page.close();continue;
@@ -94,6 +95,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await page.getByRole('button',{name:'Copy SKU',exact:true}).click();assert.equal(await page.evaluate(()=>window.copied),'AU-DEMO');
    assert((await page.evaluate(()=>window.requests)).every(url=>url.startsWith('https://docs.google.com/')));
    await page.locator('#company').selectOption({index:1});await bar.waitFor({state:'detached'});
+   assert.equal(await page.locator('#lc-caribbean-stock-button').isVisible(),true,'The stock button returns outside the Luxi account');
    assert.equal(await page.locator('#luxi-au-quote-inline, #luxi-au-memo-inline').count(),0,'Switching company removes inline buttons');
    assert.equal(await page.locator('#luxi-au-quote-dialog').count(),0,'Switching company removes both toolbar and open data');
    assert.deepEqual(errors,[]);await page.close();
