@@ -23,7 +23,8 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
      setTimeout(()=>{if(!cancelled)options.onload({status:200,responseText:options.url.includes('/document/')?
       '<h1>Information on Quotes</h1><p>General aftercare note</p><p>Custom Made Terms and Conditions. (Installation required quotes)</p><p>Fictional Australian terms</p><p>Instock Items (Attach to the bottom of all quotes)</p><p>Fictional stock wording</p>':options.url.includes('au-text-example')?'Title,Text\r\nExample,"First line, quoted\nSecond line"':options.url.includes('au-product-example')?
       'SKU,Product,Price,Unit,Notes\nAU-DEMO,Example product,123.45,each,"<img src=x onerror=alert(1)>"':
-      'ProductCode,Name,PriceTier1\nAU-SERVICE,Example Australian service,0'});},20);
+      ['ProductCode,Name,PriceTier1','AU-SERVICE,Assembly Call Out Fee,0','AU-BALTIC,Assembly Baltic Pergola,1200',
+       ...Array.from({length:30},(_,index)=>'AU-FENCE-'+index+',Assembly Fence Panel,150')].join('\n')});},20);
      return {abort(){cancelled=true;}};
     };
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>window.copied=text}});
@@ -39,8 +40,19 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    assert.equal(await page.locator('label[for="quote-memo"] + #luxi-au-memo-inline').count(),1);
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-SERVICE',{exact:true}).waitFor();
+   const installDialog=page.getByRole('dialog',{name:'Installation Fees'});
+   assert.equal(await installDialog.getByRole('row').nth(1).innerText(),'Common / Call Outs'.toUpperCase());
+   assert.equal(await installDialog.getByRole('row').nth(2).getByRole('cell').first().getByRole('button',{name:'Add'}).count(),1);
+   assert.equal(await installDialog.getByRole('cell',{name:'$1,200',exact:true}).count(),1);
+   await installDialog.locator('.result').evaluate(element=>{element.scrollTop=300;});
+   assert(await installDialog.locator('.result').evaluate(element=>element.scrollTop>0));
+   assert.equal(await installDialog.locator('thead th').first().evaluate(element=>Math.round(element.getBoundingClientRect().top)),
+    await installDialog.locator('.result').evaluate(element=>Math.round(element.getBoundingClientRect().top)));
+   await installDialog.getByRole('searchbox').fill('AU-SERVICE');
+   await installDialog.getByText('1 result',{exact:true}).waitFor();
+   assert.equal(await installDialog.getByText('Pergolas / Baltic',{exact:true}).count(),0);
    assert.equal(new URL((await page.evaluate(()=>window.requests))[0]).searchParams.get('gid'),'186466926','Install Fees uses the supplied Australian assembly tab');
-   assert.equal(await page.getByRole('cell',{name:'0',exact:true}).count(),1,'Preserve zero-priced source entries');
+   assert.equal(await page.getByRole('cell',{name:'$0',exact:true}).count(),1,'Preserve zero-priced source entries');
    await page.evaluate(() => {
     document.querySelector('main section').insertAdjacentHTML('beforeend',
       '<table><tr><th>Product</th><th>Price</th></tr><tr><td>Existing product</td><td><input value="55"></td></tr><tr><td id="product"><input id="sku"></td><td><input id="fee" value="9"></td></tr></table>');
@@ -119,7 +131,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-DEMO',{exact:true}).waitFor();
    assert.equal(await page.locator('#luxi-au-quote-dialog').locator('img').count(),0,'Source text is never rendered as executable HTML');
-   await page.getByRole('button',{name:'Copy SKU',exact:true}).click();assert.equal(await page.evaluate(()=>window.copied),'AU-DEMO');
+   await page.getByRole('button',{name:'Copy SKU AU-DEMO',exact:true}).click();assert.equal(await page.evaluate(()=>window.copied),'AU-DEMO');
    assert((await page.evaluate(()=>window.requests)).every(url=>url.startsWith('https://docs.google.com/')));
    await page.locator('#company').selectOption({index:1});await bar.waitFor({state:'detached'});
    assert.equal(await page.locator('#lc-caribbean-stock-button').isVisible(),true,'The stock button returns outside the Luxi account');

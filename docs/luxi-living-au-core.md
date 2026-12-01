@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.7).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.8).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
@@ -22,9 +22,10 @@ can still add its own New Zealand tools independently of this Australian script.
 - Quote Memo: searchable sections loaded from the Australian Information for Quotes
   Google document, copy, and explicitly requested field fill when one field is found.
   Existing field text requires confirmation before replacement.
-- Install Fees: live, searchable AU assembly workbook rows, source prices labelled
-  AUD, notes and Copy SKU. The original ProductCode / Name / PriceTier1 headers
-  and zero-priced entries are supported.
+- Install Fees: live, searchable AU assembly workbook rows grouped by service.
+  Add inserts the SKU into the quote, and clicking the code copies it. Source prices
+  are labelled AUD. The original ProductCode / Name / PriceTier1 headers and
+  zero-priced entries are supported.
 - Custom Products: embeds the original AU Customised Products Oct26 PDF without
   re-parsing its price tables or sizing conditions. Open original is also available.
 - New Products: opens the Australian Product Update folder.

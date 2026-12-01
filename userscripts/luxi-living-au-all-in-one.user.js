@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.7
+// @version      0.1.8
 // @description  Luxi Living Australia quote tools for Cin7 Core and Copy SKU on Luxi product pages.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -85,19 +85,29 @@
     host.style.cssText='position:fixed;inset:0;z-index:2147483647';
     const root=host.attachShadow({mode:'open'});
     root.innerHTML=`<style>
-      :host{font:14px/1.5 Arial,sans-serif;color:#233f43}*{box-sizing:border-box}
-      .backdrop{position:absolute;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:20px}
-      section{width:min(1080px,100%);max-height:90vh;overflow:auto;background:white;border-radius:8px;padding:22px}
-      header{display:flex;align-items:center;justify-content:space-between;gap:16px}h2{font-size:21px;margin:0}
-      button,a{font:inherit}button{border:1px solid #b5c9cd;border-radius:4px;background:white;color:#164f56;padding:8px 12px;cursor:pointer}
-      button.primary{background:#007f89;border-color:#007f89;color:white}button:disabled{opacity:.5;cursor:default}
-      input,textarea{font:inherit;border:1px solid #b5c9cd;border-radius:4px;padding:9px;width:100%;color:inherit;background:white}
-      textarea{min-height:110px;resize:vertical}label{display:block;margin:14px 0 5px;font-weight:700}
-      p{margin:12px 0}.muted{color:#597379}.error{color:#a92c22}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
-      table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border-bottom:1px solid #dce7e9;padding:10px;text-align:left;vertical-align:top;white-space:pre-wrap}
-      th{background:#edf5f5}a{color:#007f89}article{padding:16px 0;border-bottom:1px solid #dce7e9}pre{white-space:pre-wrap;font:inherit}
-      .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}@media(max-width:650px){.grid{grid-template-columns:1fr}section{padding:14px}.backdrop{padding:8px}}
-    </style><div class="backdrop"><section role="dialog" aria-modal="true" aria-labelledby="title"><header><h2 id="title"></h2><button type="button" class="close">Close</button></header><main></main></section></div>`;
+      :host{font:14px/1.4 Arial,sans-serif;color:#142643;--blue:#173776;--line:#d7e1ef;--light:#ebf1fa}*{box-sizing:border-box}
+      .backdrop{position:absolute;inset:0;background:#213c6659;display:flex;align-items:center;justify-content:center;padding:12px}
+      section{display:flex;flex-direction:column;width:min(920px,100%);max-height:95vh;overflow:hidden;background:white;border:1px solid #9db4d6;border-radius:10px;box-shadow:0 18px 64px #14264338}
+      header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--blue);color:white}h2{font-size:21px;margin:0}
+      main{overflow:auto;padding:0 16px 14px}main.catalog{display:flex;flex-direction:column;overflow:hidden;padding:0}
+      button,a{font:inherit}button{border:1px solid #afc2de;border-radius:5px;background:white;color:var(--blue);padding:6px 10px;cursor:pointer}
+      button.primary{background:var(--blue);border-color:var(--blue);color:white;font-weight:700}button:disabled{opacity:.5;cursor:default}
+      button.close{font-size:21px;line-height:1;width:34px;height:34px;padding:0;background:var(--light);color:#142643}
+      :focus-visible{outline:2px solid #1766c5;outline-offset:2px}.close:focus-visible{outline-color:white}
+      input,textarea{font:inherit;border:1px solid #afc2de;border-radius:5px;padding:8px;width:100%;color:inherit;background:white}
+      textarea{min-height:85px;resize:vertical}label{display:block;margin:8px 0 4px;font-weight:700}
+      p{margin:8px 0}.muted{color:#455f80}.error{color:#a92c22}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+      .source-info,.search-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;flex-shrink:0;border-bottom:1px solid var(--line)}
+      .source-info{flex-wrap:wrap;font-size:13px}.source-info p{margin:0}.search-row input{min-width:0}.count{white-space:nowrap;font-weight:700;color:#455f80}
+      .result{overflow:auto;overscroll-behavior:contain}.feedback{margin:0;padding:7px 14px;border-bottom:1px solid var(--line)}.feedback:empty{display:none}
+      table{width:100%;border-collapse:separate;border-spacing:0}th,td{border-bottom:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:middle}
+      thead th{position:sticky;top:0;background:var(--light);z-index:1}.group th{background:#e3ecf8;color:var(--blue);text-transform:uppercase;letter-spacing:.025em}
+      td:first-child,td:nth-child(2),.price{width:1%;white-space:nowrap}.price{text-align:right;font-weight:700}
+      .sku{border:0;padding:3px 0;background:none;color:inherit;font-weight:700}.sku:hover{text-decoration:underline}
+      .details{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#455f80;font-size:12px}
+      a{color:var(--blue)}article{padding:10px 14px;border-bottom:1px solid var(--line)}pre{margin:5px 0;white-space:pre-wrap;font:inherit}
+      .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}@media(max-width:650px){.grid{grid-template-columns:1fr}.backdrop{padding:6px}th,td{padding:5px}}
+    </style><div class="backdrop"><section role="dialog" aria-modal="true" aria-labelledby="title"><header><h2 id="title"></h2><button type="button" class="close" aria-label="Close">×</button></header><main></main></section></div>`;
     root.querySelector('h2').textContent=title;
     root.querySelector('.close').onclick=closeDialog;
     root.querySelector('.backdrop').onclick=event=>{if(event.target===event.currentTarget)closeDialog();};
@@ -143,7 +153,7 @@
   }
   function setup() {
     if(!enabled())return;
-    const main=dialog('Luxi Living AU — Sources');
+    const main=dialog('Australian Sources');
     main.append(make('p','Australian source links for each button. Sources are stored in this Australia installer only. Sheets provide searchable data; Docs provide text; Drive files and folders open their originals.'));
     const form=make('form'),fields={};
     for(const module of modules){
@@ -182,7 +192,7 @@
     catch{status.textContent='Copy was blocked. Select the text and copy it manually.';}
   }
   function commentBuilder() {
-    const main=dialog('Luxi Living AU — Custom Comments');
+    const main=dialog('Custom Comments');
     main.append(make('p','Enter the specifications for this quote. Review the wording before filling Comments.'));
     const grid=make('div');grid.className='grid';const fields=[];
     for(const title of ['Product','Quantity','Width (mm)','Projection (mm)','Height (mm)','Frame colour','Roof / fabric colour','Installation details']){
@@ -292,7 +302,7 @@
         (field ? !editorValue(field) : /^type to search/i.test(label));
     });
     const target = candidates[0] || legacyProductSlot();
-    if (!target) {status.textContent='No empty Product field found. Add a blank quote line or use Copy SKU.';return;}
+    if (!target) {status.textContent='No empty Product field found. Add a blank quote line or click the code to copy it.';return;}
     const {cell,row,price} = target;
     const bounds = cell.getBoundingClientRect();
     if (!productEditor(cell)) {
@@ -308,7 +318,7 @@
       && activeRect.left < bounds.right && activeRect.right > bounds.left
       && activeRect.top < bounds.bottom && activeRect.bottom > bounds.top ? active : null);
     if (!field || editorValue(field) || !enabled()) {
-      status.textContent='Could not open the empty Product field. Use Copy SKU and paste it into Core.';return;
+      status.textContent='Could not open the empty Product field. Click the code to copy it, then paste it into Core.';return;
     }
     field.focus({preventScroll:true});
     writeEditor(field,sku);
@@ -360,41 +370,106 @@
     return cell ? {cell, row:null, price:-1} : null;
   }
 
+  const installationGroups = [
+    [/call[ -]?out|assessment|warranty|electrician/i, 'Common / Call Outs'],
+    [/atlantic/i, 'Pergolas / Atlantic'],
+    [/baltic/i, 'Pergolas / Baltic'],
+    [/caspian/i, 'Pergolas / Caspian'],
+    [/tasman/i, 'Pergolas / Tasman'],
+    [/pacific/i, 'Pergolas / Pacific'],
+    [/caribbean/i, 'Pergolas / Caribbean'],
+    [/mediterranean/i, 'Pergolas / Mediterranean'],
+    [/pergola/i, 'Pergolas / Other'],
+    [/fenc|pool gate/i, 'Fencing / Gates'],
+    [/blind|shutter|privacy/i, 'Blinds / Screens'],
+    [/flashing|bracket|cutting|gutter|joist/i, 'Site Prep / Brackets / Flashing'],
+  ];
+
   function renderRows(main,module,rows) {
-    const search=make('input');search.type='search';search.placeholder='Search title, product, SKU or notes';search.setAttribute('aria-label','Search Australian source');
-    const result=make('div'),status=make('p');status.setAttribute('role','status');main.append(search,status,result);
+    const install=module.key==='install',isText=module.kind==='text';
+    const search=make('input');search.type='search';
+    search.placeholder=install?'Search code, service or price':isText?'Search title or text':'Search code, product or price';
+    search.setAttribute('aria-label','Search Australian source');
+    const toolbar=make('div'),count=make('span'),result=make('div'),status=make('p');
+    toolbar.className='search-row';count.className='count';count.setAttribute('role','status');
+    result.className='result';status.className='feedback';status.setAttribute('role','status');
+    toolbar.append(search,count);main.classList.add('catalog');main.prepend(toolbar);main.append(status,result);
+
+    const groups=new Map(install?installationGroups.map(([,group])=>[group,[]]):[]);
+    if(!isText)for(const row of rows){
+      const name=row.product || row.name || '';
+      const group=clean(row.category || row.group) || (install
+        ? installationGroups.find(([pattern])=>pattern.test(name))?.[1] || 'Other Installation Services' : '');
+      if(!groups.has(group))groups.set(group,[]);
+      groups.get(group).push(row);
+    }
+    const currency=new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD',minimumFractionDigits:0,maximumFractionDigits:2});
     const draw=()=>{
-      const query=search.value.toLowerCase(),filtered=rows.filter(row=>Object.values(row).some(value=>value.toLowerCase().includes(query)));
-      result.replaceChildren();status.textContent=`${filtered.length} results`;
-      if(module.kind==='text'){
-        for(const row of filtered){const article=make('article'),text=row.text || row.comment || row.memo || '';article.append(make('strong',row.title || row.name || ''),make('pre',text));
-          const actions=make('div');actions.className='row';actions.append(button('Copy',()=>copy(text,status)),button('Fill field',()=>fillText(module.key,text,status),true));article.append(actions);result.append(article);}
-      }else{
-        const table=make('table'),head=make('tr');for(const title of ['SKU','Product','Source price (AUD)','Unit','Notes',''])head.append(make('th',title));table.append(head);
-        for(const row of filtered){const tr=make('tr'),sku=row.sku || row.code || row['product code'] || row.productcode || '';
-          const price=row.price || row.pricetier1 || '';
-          for(const value of [sku,row.product || row.name || '',price,row.unit || '',row.notes || row.memo || ''])tr.append(make('td',value));
-          const actions=make('td');
-          if (sku) {
-            const add = button('Add', async () => {
-              if (main.dataset.adding) return;
-              main.dataset.adding='true';
-              add.disabled=true;
-              try { await addProduct(sku,price,module.key==='install',status); }
-              catch { status.textContent='Could not add the product. Review the quote line or use Copy SKU.'; }
-              finally { delete main.dataset.adding; add.disabled=false; }
-            },true);
-            actions.append(add,button('Copy SKU',()=>copy(sku,status)));
-          }
-          tr.append(actions);table.append(tr);}
-        result.append(table);
+      const query=search.value.trim().toLowerCase();
+      const matches=row=>Object.values(row).some(value=>value.toLowerCase().includes(query));
+      result.replaceChildren();result.scrollTop=0;status.textContent='';
+      const filtered=rows.filter(matches);
+      count.textContent=filtered.length===1?'1 result':filtered.length+' results';
+      if(!filtered.length){
+        const empty=make('div','No matching results.');empty.className='source-info';result.append(empty);
+        return;
       }
-    };search.oninput=draw;draw();
+      if(isText){
+        for(const row of filtered){
+          const article=make('article'),text=row.text || row.comment || row.memo || '';
+          article.append(make('strong',row.title || row.name || ''),make('pre',text));
+          const actions=make('div');actions.className='row';
+          actions.append(button('Fill field',()=>fillText(module.key,text,status),true),button('Copy',()=>copy(text,status)));
+          article.append(actions);result.append(article);
+        }
+        return;
+      }
+
+      const table=make('table'),head=table.createTHead().insertRow();
+      for(const title of ['', 'Code', install?'Installation service':'Product','Price (AUD)']){
+        const cell=make('th',title);cell.scope='col';head.append(cell);
+      }
+      head.firstElementChild.setAttribute('aria-label','Actions');
+      head.lastElementChild.className='price';
+      for(const [group,items] of groups){
+        const found=items.filter(matches);
+        if(!found.length)continue;
+        const body=table.createTBody();
+        if(group){
+          const heading=body.insertRow();heading.className='group';
+          const cell=make('th',group);cell.colSpan=4;cell.scope='rowgroup';heading.append(cell);
+        }
+        for(const row of found){
+          const tr=body.insertRow(),sku=row.sku || row.code || row['product code'] || row.productcode || '';
+          const price=row.price || row.pricetier1 || '';
+          const action=tr.insertCell(),code=tr.insertCell(),product=tr.insertCell(),amount=tr.insertCell();
+          product.textContent=row.product || row.name || '';
+          const details=[row.unit,row.notes || row.memo].filter(Boolean).join(' · ');
+          if(details){const note=make('span',details);note.className='details';product.append(note);}
+          amount.className='price';
+          amount.textContent=price && /^\d+(?:\.\d{1,2})?$/.test(price)?currency.format(Number(price)):price;
+          if(!sku)continue;
+          const add=button('Add',async ()=>{
+            if(main.dataset.adding)return;
+            main.dataset.adding='true';add.disabled=true;
+            try{await addProduct(sku,price,install,status);}
+            catch{status.textContent='Could not add the product. Review the quote line or click the code to copy it.';}
+            finally{delete main.dataset.adding;add.disabled=false;}
+          },true);
+          const copyCode=button(sku,()=>copy(sku,status));
+          copyCode.className='sku';copyCode.title='Copy SKU';copyCode.setAttribute('aria-label','Copy SKU '+sku);
+          action.append(add);code.append(copyCode);
+        }
+      }
+      result.append(table);
+    };
+    search.oninput=draw;draw();
+    if(main.getRootNode().activeElement?.classList.contains('close'))search.focus();
   }
   function openModule(module) {
     if(!enabled())return;
     if(module.key==='comments' && !settings.comments){commentBuilder();return;}
-    const main=dialog(`Luxi Living AU — ${module.label}`),raw=settings[module.key];
+    const main=dialog(module.key==='install'?'Installation Fees':module.label),raw=settings[module.key];
     if(!raw){main.append(make('p','The Australian source has not been configured yet.'),button('Set Australian source',setup));return;}
     let info;try{info=sourceInfo(raw);}catch(error){main.append(make('p',error.message),button('Edit source',setup));return;}
     const original=make('a','Open Australian source');original.href=raw;original.target='_blank';original.rel='noopener noreferrer';main.append(original);
@@ -404,7 +479,8 @@
       const frame=make('iframe');frame.src=info.url;frame.title=module.label+' — Australian source';frame.style.cssText='width:100%;height:65vh;border:1px solid #dce7e9;margin-top:12px';main.append(frame);return;
     }
     const url=info.url;
-    const message=make('p','Loading Australian spreadsheet…');main.append(message);
+    const message=make('p',info.kind==='textdoc'?'Loading Australian document…':'Loading Australian spreadsheet…');
+    const sourceBar=make('div');sourceBar.className='source-info';sourceBar.append(message,original);main.append(sourceBar);
     const epoch=dialogEpoch;
     activeRequest=GM_xmlhttpRequest({method:'GET',url,anonymous:true,timeout:30000,
       onload:response=>{
