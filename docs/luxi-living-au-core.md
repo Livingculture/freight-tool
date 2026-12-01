@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.2).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.3).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
@@ -33,6 +33,7 @@ can still add its own New Zealand tools independently of this Australian script.
 - AU Sources settings, Luxi website and AU shared-folder links. External data loads only when a
   configured button is opened. Spreadsheet text is rendered as text, never HTML.
 - No automatic save, authorise, payment, stock or tax changes.
+- Copy SKU on Luxi Living Australia product pages copies the selected variant’s SKU.
 
 ## Australian sources
 
@@ -77,8 +78,6 @@ Australian terms and actual price lists need business review before staff use.
   product rows. Protected API feeds are not included.
 - Workflow, Omni, New Zealand freight, HubSpot, WeCom and email integrations are
   not included. No account API credentials are required.
-- The existing separate Luxi website Copy SKU script is not bundled into this
-  Core-only installer.
 
 ## Verification
 
