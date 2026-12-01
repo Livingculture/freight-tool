@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.9
+// @version      0.1.10
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -9,7 +9,7 @@
 // @match        https://www.luxiliving.com.au/products/*
 // @match        https://luxiliving.com.au/collections/*/products/*
 // @match        https://www.luxiliving.com.au/collections/*/products/*
-// @require      https://raw.githubusercontent.com/Livingculture/freight-tool/a0a4328326f8b9898cafb2cc38943536264240b4/userscripts/luxiliving-copy-sku.user.js
+// @require      https://raw.githubusercontent.com/Livingculture/freight-tool/ac1634b9275e0b2fd113060f52bff9c7bb787834/userscripts/luxiliving-copy-sku.user.js
 // @match        https://mail.google.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
@@ -88,27 +88,27 @@
     host.style.cssText='position:fixed;inset:0;z-index:2147483647';
     const root=host.attachShadow({mode:'open'});
     root.innerHTML=`<style>
-      :host{font:14px/1.4 Arial,sans-serif;color:#142643;--blue:#173776;--line:#d7e1ef;--light:#ebf1fa}*{box-sizing:border-box}
-      .backdrop{position:absolute;inset:0;background:#213c6659;display:flex;align-items:center;justify-content:center;padding:12px}
-      section{display:flex;flex-direction:column;width:min(920px,100%);max-height:95vh;overflow:hidden;background:white;border:1px solid #9db4d6;border-radius:10px;box-shadow:0 18px 64px #14264338}
-      header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--blue);color:white}h2{font-size:21px;margin:0}
+      :host{font:14px/1.4 Arial,sans-serif;color:#102f32;--green:#09cbbe;--ink:#102f32;--line:#cee5e2;--light:#ebfaf8}*{box-sizing:border-box}
+      .backdrop{position:absolute;inset:0;background:#193c3d59;display:flex;align-items:center;justify-content:center;padding:12px}
+      section{display:flex;flex-direction:column;width:min(920px,100%);max-height:95vh;overflow:hidden;background:white;border:1px solid #a0cec7;border-radius:10px;box-shadow:0 18px 64px #102f3238}
+      header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;background:var(--green);color:var(--ink)}h2{font-size:21px;margin:0}
       main{overflow:auto;padding:0 16px 14px}main.catalog{display:flex;flex-direction:column;overflow:hidden;padding:0}
-      button,a{font:inherit}button{border:1px solid #afc2de;border-radius:5px;background:white;color:var(--blue);padding:6px 10px;cursor:pointer}
-      button.primary{background:var(--blue);border-color:var(--blue);color:white;font-weight:700}button:disabled{opacity:.5;cursor:default}
-      button.close{font-size:21px;line-height:1;width:34px;height:34px;padding:0;background:var(--light);color:#142643}
-      :focus-visible{outline:2px solid #1766c5;outline-offset:2px}.close:focus-visible{outline-color:white}
-      input,textarea{font:inherit;border:1px solid #afc2de;border-radius:5px;padding:8px;width:100%;color:inherit;background:white}
+      button,a{font:inherit}button{border:1px solid #a0cec7;border-radius:5px;background:white;color:var(--ink);padding:6px 10px;cursor:pointer}
+      button.primary{background:var(--green);border-color:var(--green);color:var(--ink);font-weight:700}button:disabled{opacity:.5;cursor:default}
+      button.close{font-size:21px;line-height:1;width:34px;height:34px;padding:0;background:var(--light);color:#102f32}
+      :focus-visible{outline:2px solid #006d66;outline-offset:2px}.close:focus-visible{outline-color:var(--ink)}
+      input,textarea{font:inherit;border:1px solid #a0cec7;border-radius:5px;padding:8px;width:100%;color:inherit;background:white}
       textarea{min-height:85px;resize:vertical}label{display:block;margin:8px 0 4px;font-weight:700}
-      p{margin:8px 0}.muted{color:#455f80}.error{color:#a92c22}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+      p{margin:8px 0}.muted{color:#406460}.error{color:#a92c22}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
       .source-info,.search-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 14px;flex-shrink:0;border-bottom:1px solid var(--line)}
-      .source-info{flex-wrap:wrap;font-size:13px}.source-info p{margin:0}.search-row input{min-width:0}.count{white-space:nowrap;font-weight:700;color:#455f80}
+      .source-info{flex-wrap:wrap;font-size:13px}.source-info p{margin:0}.search-row input{min-width:0}.count{white-space:nowrap;font-weight:700;color:#406460}
       .result{overflow:auto;overscroll-behavior:contain}.feedback{margin:0;padding:7px 14px;border-bottom:1px solid var(--line)}.feedback:empty{display:none}
       table{width:100%;border-collapse:separate;border-spacing:0}th,td{border-bottom:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:middle}
-      thead th{position:sticky;top:0;background:var(--light);z-index:1}.group th{background:#e3ecf8;color:var(--blue);text-transform:uppercase;letter-spacing:.025em}
+      thead th{position:sticky;top:0;background:var(--light);z-index:1}.group th{background:#def4f0;color:var(--ink);text-transform:uppercase;letter-spacing:.025em}
       td:first-child,td:nth-child(2),.price{width:1%;white-space:nowrap}.price{text-align:right;font-weight:700}
       .sku{border:0;padding:3px 0;background:none;color:inherit;font-weight:700}.sku:hover{text-decoration:underline}
-      .details{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#455f80;font-size:12px}
-      a{color:var(--blue)}article{padding:10px 14px;border-bottom:1px solid var(--line)}pre{margin:5px 0;white-space:pre-wrap;font:inherit}
+      .details{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#406460;font-size:12px}
+      a{color:var(--ink)}article{padding:10px 14px;border-bottom:1px solid var(--line)}pre{margin:5px 0;white-space:pre-wrap;font:inherit}
       .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}@media(max-width:650px){.grid{grid-template-columns:1fr}.backdrop{padding:6px}th,td{padding:5px}}
     </style><div class="backdrop"><section role="dialog" aria-modal="true" aria-labelledby="title"><header><h2 id="title"></h2><button type="button" class="close" aria-label="Close">×</button></header><main></main></section></div>`;
     root.querySelector('h2').textContent=title;
@@ -479,7 +479,7 @@
     if(info.kind==='folder'){main.append(make('p','Open this Australian source folder to choose the current document.'));return;}
     if(info.kind==='file'){
       main.append(make('p','Original Australian document. Prices, units and conditions are shown as published in the source.'));
-      const frame=make('iframe');frame.src=info.url;frame.title=module.label+' — Australian source';frame.style.cssText='width:100%;height:65vh;border:1px solid #dce7e9;margin-top:12px';main.append(frame);return;
+      const frame=make('iframe');frame.src=info.url;frame.title=module.label+' — Australian source';frame.style.cssText='width:100%;height:65vh;border:1px solid #cee5e2;margin-top:12px';main.append(frame);return;
     }
     const url=info.url;
     const message=make('p',info.kind==='textdoc'?'Loading Australian document…':'Loading Australian spreadsheet…');
@@ -550,15 +550,15 @@
       #${BAR} .au-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
       #${BAR} .au-products{grid-template-columns:repeat(4,minmax(0,1fr))}
       #${BAR} button,#${BAR} a{float:none!important;position:static!important;margin:0!important;min-width:0;box-shadow:none;letter-spacing:normal;text-transform:none;font:600 13px/1.3 Arial,sans-serif;cursor:pointer;border-radius:5px;display:inline-flex!important;align-items:center;justify-content:center;text-decoration:none}
-      #${BAR} .au-buttons button{width:100%;min-height:40px;height:auto!important;padding:9px 12px!important;background:#00858e!important;color:#fff!important;border:1px solid #00858e!important;white-space:normal}
-      #${BAR} .au-buttons button:hover{background:#006d76!important;border-color:#006d76!important}
-      #${BAR} button.au-settings,#${BAR} a{width:auto;min-height:32px;height:auto!important;padding:6px 10px!important;background:#fff!important;color:#21616a!important;border:1px solid #bcd6d9!important;white-space:nowrap}
-      #${BAR} button:focus-visible,#${BAR} a:focus-visible{outline:3px solid #71c6cc!important;outline-offset:2px}
+      #${BAR} .au-buttons button{width:100%;min-height:40px;height:auto!important;padding:9px 12px!important;background:#09cbbe!important;color:#102f32!important;border:1px solid #09cbbe!important;white-space:normal}
+      #${BAR} .au-buttons button:hover{background:#08b9ad!important;border-color:#08b9ad!important}
+      #${BAR} button.au-settings,#${BAR} a{width:auto;min-height:32px;height:auto!important;padding:6px 10px!important;background:#ebfaf8!important;color:#102f32!important;border:1px solid #a0cec7!important;white-space:nowrap}
+      #${BAR} button:focus-visible,#${BAR} a:focus-visible{outline:3px solid #006d66!important;outline-offset:2px}
       #${BAR} .au-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #e4eeee}
       #luxi-au-quote-inline:not(#${BAR} *){display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:8px;vertical-align:middle}
       #luxi-au-quote-inline:not(#${BAR} *) .au-label{display:none}
       #luxi-au-quote-inline:not(#${BAR} *) .au-buttons{display:inline-flex;flex-wrap:wrap;gap:8px}
-      #luxi-au-quote-inline:not(#${BAR} *) button,#luxi-au-memo-inline:not(#${BAR} *){display:inline-flex!important;position:static!important;float:none!important;align-items:center;min-height:34px;padding:0 14px!important;background:#00858e!important;color:#fff!important;border:1px solid #00858e!important;border-radius:4px;font:700 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
+      #luxi-au-quote-inline:not(#${BAR} *) button,#luxi-au-memo-inline:not(#${BAR} *){display:inline-flex!important;position:static!important;float:none!important;align-items:center;min-height:34px;padding:0 14px!important;background:#09cbbe!important;color:#102f32!important;border:1px solid #09cbbe!important;border-radius:4px;font:700 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
       #luxi-au-memo-inline:not(#${BAR} *){margin:0 0 4px 8px;vertical-align:middle}
       #${BAR} .au-buttons:empty,#${BAR} .au-groups>div:has(.au-buttons:empty){display:none}
       @media(max-width:1050px){#${BAR} .au-groups{grid-template-columns:1fr;gap:12px}}
@@ -667,15 +667,18 @@
     if (!compose) return;
     const panel = make('dialog');
     panel.setAttribute('aria-label', 'Australian Care Guides');
-    panel.style.cssText = 'width:min(490px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:18px;border:1px solid #a7b8d1;border-radius:12px;color:#142643;background:#fff;box-shadow:0 12px 44px #14264344;font:14px/1.5 Arial,sans-serif';
+    panel.style.cssText = 'width:min(490px,calc(100% - 32px));max-height:85vh;overflow:auto;padding:18px;border:1px solid #a0cec7;border-radius:12px;color:#102f32;background:#fff;box-shadow:0 12px 44px #102f3244;font:14px/1.5 Arial,sans-serif';
     const header = make('header'), title = make('strong', 'Australian Care Guides'), close = make('button', 'Close');
-    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:18px';
+    header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-size:18px;margin:-18px -18px 8px;padding:12px 18px;background:#09cbbe;color:#102f32';
     header.append(title, close);
     const list = make('div'), actions = make('div'), attach = make('button', 'Attach selected PDFs');
     const status = make('p', 'Loading care guides…'), link = make('a', 'Open folder in Drive');
     status.setAttribute('role', 'status');
     link.href = folder;link.target = '_blank';link.rel = 'noopener noreferrer';
     actions.style.cssText = 'display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap';
+    const actionStyle = 'padding:6px 10px;border:1px solid #a0cec7;border-radius:5px;color:#102f32;cursor:pointer;font:inherit';
+    close.style.cssText = actionStyle + ';background:#ebfaf8';
+    attach.style.cssText = actionStyle + ';background:#09cbbe;font-weight:700';
     actions.append(attach, link);
     close.onclick = () => panel.close();attach.disabled = true;
     panel.append(header, list, actions, status);
@@ -686,7 +689,7 @@
       if (!panel.open) return;
       const choices = guides.map(guide => {
         const label = make('label'), checkbox = make('input');
-        label.style.cssText = 'display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid #dce5f3';
+        label.style.cssText = 'display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid #cee5e2';
         checkbox.type = 'checkbox';label.append(checkbox, document.createTextNode(guide.name));list.append(label);
         return {guide, checkbox};
       });
@@ -729,7 +732,7 @@
           control.previousElementSibling?.classList.contains(buttonClass) || !composeFor(control)) continue;
       const button = make('button', 'Care Guides (AU)');
       button.className = buttonClass;
-      button.style.cssText = 'margin:0 4px;padding:5px 9px;border:0;border-radius:14px;background:#173776;color:#fff;font:700 12px Arial,sans-serif;white-space:nowrap;cursor:pointer';
+      button.style.cssText = 'margin:0 4px;padding:5px 9px;border:0;border-radius:14px;background:#09cbbe;color:#102f32;font:700 12px Arial,sans-serif;white-space:nowrap;cursor:pointer';
       button.onclick = () => openGuides(control);
       control.before(button);
     }

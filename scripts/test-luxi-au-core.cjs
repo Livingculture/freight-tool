@@ -26,6 +26,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    };
   });
   await gmail.addScriptTag({content:source});
+  assert.equal(await gmail.locator('#draft-a').getByRole('button',{name:'Care Guides (AU)'}).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(9, 203, 190)');
   await gmail.locator('#draft-a').getByRole('button',{name:'Care Guides (AU)'}).click();
   const guides=gmail.getByRole('dialog',{name:'Australian Care Guides'});
   assert.equal(await guides.getByRole('checkbox').count(),1);
@@ -68,6 +69,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-SERVICE',{exact:true}).waitFor();
    const installDialog=page.getByRole('dialog',{name:'Installation Fees'});
+   assert.equal(await installDialog.locator('header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(9, 203, 190)');
    assert.equal(await installDialog.getByRole('row').nth(1).innerText(),'Common / Call Outs'.toUpperCase());
    assert.equal(await installDialog.getByRole('row').nth(2).getByRole('cell').first().getByRole('button',{name:'Add'}).count(),1);
    assert.equal(await installDialog.getByRole('cell',{name:'$1,200',exact:true}).count(),1);
