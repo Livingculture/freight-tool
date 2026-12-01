@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.3
+// @version      0.1.4
 // @description  Luxi Living Australia quote tools for Cin7 Core and Copy SKU on Luxi product pages.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -36,9 +36,10 @@
     {key:'promo',label:'Promo Summary',kind:'products'},
     {key:'newProducts',label:'New Products',kind:'products'}
   ];
+  const previousInstallSource = 'https://docs.google.com/spreadsheets/d/1NiLU545Ho054OMNqmfc_9QImAAeniFlH/edit';
   const defaults = {
     memo:'https://docs.google.com/document/d/1kloptIzIxnszJzdyIA0OAfRZjUqpRC9a4CIpPd7O19E/edit',
-    install:'https://docs.google.com/spreadsheets/d/1NiLU545Ho054OMNqmfc_9QImAAeniFlH/edit',
+    install:previousInstallSource + '?gid=186466926#gid=186466926',
     custom:'https://drive.google.com/file/d/1SUYfrfm3Dw6qbLWbEPTJZQav7xeqqWpV/view',
     newProducts:'https://drive.google.com/drive/folders/1Ce__j6k9q1Mcpus_2cADfYzrNoGl07zp'
   };
@@ -48,7 +49,9 @@
   function readSettings() {
     try {
       const value=GM_getValue(KEY,{});
-      return {...defaults,...(value && typeof value==='object' && !Array.isArray(value) ? value : {})};
+      const sources = {...defaults,...(value && typeof value==='object' && !Array.isArray(value) ? value : {})};
+      if(sources.install === previousInstallSource) sources.install = defaults.install;
+      return sources;
     } catch { return {...defaults}; }
   }
   function visible(element) {

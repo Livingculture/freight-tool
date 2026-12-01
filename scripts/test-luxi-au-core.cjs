@@ -38,7 +38,7 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    assert.equal(await page.locator('label[for="quote-memo"] + #luxi-au-memo-inline').count(),1);
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-SERVICE',{exact:true}).waitFor();
-   assert(!new URL((await page.evaluate(()=>window.requests))[0]).searchParams.has('gid'),'Do not invent a tab ID for the original Excel workbook');
+   assert.equal(new URL((await page.evaluate(()=>window.requests))[0]).searchParams.get('gid'),'186466926','Install Fees uses the supplied Australian assembly tab');
    assert.equal(await page.getByRole('cell',{name:'0',exact:true}).count(),1,'Preserve zero-priced source entries');
    await page.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Quote Memo',exact:true}).click();
