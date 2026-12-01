@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.6
+// @version      0.1.7
 // @description  Luxi Living Australia quote tools for Cin7 Core and Copy SKU on Luxi product pages.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -209,15 +209,37 @@
     return rows;
   }
   function textTarget(kind) {
-    const wanted=kind==='memo' ? /^quote memo(?: info)?$/i : /^comments$/i;
-    const targets=[];
-    for(const label of document.querySelectorAll('label,legend')){
-      if(!wanted.test(clean(label.textContent)))continue;
-      const linked=label.htmlFor && document.getElementById(label.htmlFor);
-      const candidates=linked?[linked]:Array.from(label.parentElement.querySelectorAll('textarea,[contenteditable="true"]'));
-      for(const target of candidates)if(visible(target) && !target.disabled && !target.readOnly && !target.closest(`#${MODAL}`))targets.push(target);
+    const wanted=kind==='memo' ? /^quote memo(?: info)?\s*:?$/i : /^comments\s*:?$/i;
+    const editorSelector='textarea,[contenteditable="true"]';
+    const editors=[...document.querySelectorAll(editorSelector)].filter(target =>
+      visible(target) && !target.matches(':disabled,[readonly],[aria-disabled="true"],[aria-readonly="true"]') &&
+      !target.closest(`#${MODAL},[data-luxi-au-tools]`));
+    const captionMatches=label => wanted.test(clean(label.textContent));
+    const linked=editors.filter(target =>
+      wanted.test(clean(target.getAttribute('aria-label'))) ||
+      [...(target.labels || [])].some(captionMatches) ||
+      (target.getAttribute('aria-labelledby') || '').split(/\s+/).some(id => {
+        const label=document.getElementById(id);
+        return label && captionMatches(label);
+      }));
+    if(linked.length)return linked;
+
+    // Core also renders plain captions above the editor in a separate wrapper.
+    const captions=[...document.querySelectorAll('label,legend,div,span,p,strong,b,h3,h4,h5,h6')].filter(label =>
+      captionMatches(label) && visible(label) && !label.closest(`#${MODAL},[data-luxi-au-tools],${editorSelector},table,[role="grid"]`) &&
+      ![...label.children].some(captionMatches));
+    const targets=new Set();
+    for(const caption of captions){
+      let group=caption;
+      for(let level=0; group && level<4 && !group.matches('main,form,body'); level++,group=group.parentElement){
+        const candidates=editors.filter(target => group.contains(target) && !target.closest('table,[role="grid"]'));
+        if(!candidates.length)continue;
+        if(candidates.length===1 && (caption.contains(candidates[0]) ||
+          caption.compareDocumentPosition(candidates[0]) & Node.DOCUMENT_POSITION_FOLLOWING))targets.add(candidates[0]);
+        break;
+      }
     }
-    return [...new Set(targets)];
+    return [...targets];
   }
   function fillText(kind,text,status) {
     if(!enabled()){closeDialog();return;}

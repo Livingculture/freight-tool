@@ -89,6 +89,33 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    assert.equal(await page.locator('#quote-memo').inputValue(),'');
    assert.equal(await page.evaluate(()=>window.saved),0,'Filling text does not save or authorise a quote');
    await page.getByRole('button',{name:'Close',exact:true}).click();
+   await page.evaluate(()=>{
+    for(const [id,text] of [['sale-comments','Comments'],['quote-memo','Quote Memo']]){
+     const label=document.querySelector(`label[for="${id}"]`);
+     const editor=document.getElementById(id);
+     const group=document.createElement('div');
+     group.innerHTML=`<div><strong>${text}</strong></div><div></div>`;
+     label.replaceWith(group);
+     group.lastElementChild.append(editor);
+     editor.value='';
+    }
+    document.querySelector('main section').insertAdjacentHTML('beforeend',
+     '<table><tr><th><span>Comments</span></th></tr><tr><td><textarea id="line-comment"></textarea></td></tr></table>');
+   });
+   await page.getByRole('button',{name:'Custom Comments',exact:true}).click();
+   await page.getByText('Australian source loaded.').waitFor();
+   await page.getByRole('button',{name:'Fill field',exact:true}).click();
+   assert.equal(await page.locator('#sale-comments').inputValue(),'First line, quoted\nSecond line');
+   assert.equal(await page.locator('#line-comment').inputValue(),'','Leave line comments alone');
+   assert.equal(await page.locator('#quote-memo').inputValue(),'');
+   await page.getByRole('button',{name:'Close',exact:true}).click();
+   await page.getByRole('button',{name:'Quote Memo',exact:true}).click();
+   await page.getByText('Fictional Australian terms',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Fill field',exact:true}).first().click();
+   assert.equal(await page.locator('#quote-memo').inputValue(),'General aftercare note');
+   assert.equal(await page.locator('#sale-comments').inputValue(),'First line, quoted\nSecond line');
+   assert.equal(await page.evaluate(()=>window.saved),0);
+   await page.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Install Fees',exact:true}).click();
    await page.getByText('AU-DEMO',{exact:true}).waitFor();
    assert.equal(await page.locator('#luxi-au-quote-dialog').locator('img').count(),0,'Source text is never rendered as executable HTML');
