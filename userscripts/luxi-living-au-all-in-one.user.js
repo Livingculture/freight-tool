@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.17
+// @version      0.1.18
 // @description  Luxi Living Australia quote tools for Cin7 Core, Copy SKU on Luxi product pages, and Gmail Care Guides.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -9,7 +9,7 @@
 // @match        https://www.luxiliving.com.au/products/*
 // @match        https://luxiliving.com.au/collections/*/products/*
 // @match        https://www.luxiliving.com.au/collections/*/products/*
-// @require      https://raw.githubusercontent.com/Livingculture/freight-tool/0ba3ec54d9fb2883eda6eba49d556ce6aeeae420/userscripts/luxiliving-copy-sku.user.js
+// @require      https://raw.githubusercontent.com/Livingculture/freight-tool/840f27e983b43292f692bdee9f5d553b4213ebc7/userscripts/luxiliving-copy-sku.user.js
 // @match        https://mail.google.com/*
 // @run-at       document-idle
 // @grant        GM_getValue
