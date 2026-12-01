@@ -64,6 +64,12 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
     assert.equal(await bar.count(),0,scenario);assert.deepEqual(await page.evaluate(()=>window.requests),[]);await page.close();continue;
    }
    await bar.waitFor();assert.equal(await page.evaluate(()=>window.requests.length),0,'No external calls before a configured module is opened');
+   const headerCenters=await bar.locator('.au-header > *').evaluateAll(elements=>elements.map(element=>{
+    const rect=element.getBoundingClientRect();
+    return Math.round(rect.top+rect.height/2);
+   }));
+   assert.equal(headerCenters.length,4);
+   assert.equal(new Set(headerCenters).size,1,'Show the label and all three shortcuts on one row');
    assert.equal(await page.locator('#scan + #luxi-au-quote-inline').count(),1);
    assert.equal(await page.locator('label[for="quote-memo"] + #luxi-au-memo-inline').count(),1);
    for(const name of ['Install Fees','Custom Products','Quote Memo']){

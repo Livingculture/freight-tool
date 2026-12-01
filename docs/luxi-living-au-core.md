@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.12).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.13).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
