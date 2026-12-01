@@ -40,6 +40,22 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    await page.getByText('AU-SERVICE',{exact:true}).waitFor();
    assert.equal(new URL((await page.evaluate(()=>window.requests))[0]).searchParams.get('gid'),'186466926','Install Fees uses the supplied Australian assembly tab');
    assert.equal(await page.getByRole('cell',{name:'0',exact:true}).count(),1,'Preserve zero-priced source entries');
+   await page.evaluate(() => {
+    document.querySelector('main section').insertAdjacentHTML('beforeend',
+      '<table><tr><th>Product</th><th>Price</th></tr><tr><td>Existing product</td><td><input value="55"></td></tr><tr><td id="product"><input id="sku"></td><td><input id="fee" value="9"></td></tr></table>');
+    document.getElementById('sku').addEventListener('input', event => {
+      const input=event.target, rect=input.getBoundingClientRect();
+      const option=document.createElement('div');option.setAttribute('role','option');
+      option.textContent='AU-SERVICE Australian assembly';
+      option.style.cssText=`position:fixed;top:${rect.bottom}px;left:${rect.left}px;width:180px;height:25px`;
+      option.onclick=()=>{document.getElementById('product').textContent='AU-SERVICE Australian assembly';option.remove();};
+      document.body.append(option);
+    });
+   });
+   await page.getByRole('button',{name:'Add',exact:true}).click();
+   await page.getByText('Added AU-SERVICE at AUD 0. Review the line before saving.').waitFor();
+   assert.equal(await page.locator('#fee').inputValue(),'0');
+   assert.equal(await page.evaluate(()=>window.saved),0,'Adding a product must never save the quote');
    await page.getByRole('button',{name:'Close',exact:true}).click();
    await page.getByRole('button',{name:'Quote Memo',exact:true}).click();
    await page.getByText('Fictional Australian terms',{exact:true}).waitFor();

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.4
+// @version      0.1.5
 // @description  Luxi Living Australia quote tools for Cin7 Core and Copy SKU on Luxi product pages.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -231,6 +231,113 @@
     target.dispatchEvent(new Event('input',{bubbles:true}));target.dispatchEvent(new Event('change',{bubbles:true}));
     status.textContent='Text entered. Review it in Core before saving.';
   }
+  function quoteProductCells() {
+    const result = [];
+    for (const grid of document.querySelectorAll('table,[role="grid"]')) {
+      if (!visible(grid)) continue;
+      const rows = [...grid.querySelectorAll('tr,[role="row"]')].filter(row => row.closest('table,[role="grid"]') === grid);
+      const heading = rows.find(row => [...row.children].some(cell =>
+        cell.matches('th,[role="columnheader"]') && /^product(?: code)?$/i.test(clean(cell.textContent))));
+      if (!heading) continue;
+      const headers = [...heading.children].map(cell => clean(cell.textContent).toLowerCase());
+      const product = headers.findIndex(text => /^product(?: code)?$/.test(text));
+      const price = headers.findIndex(text => /^(?:unit )?price$/.test(text));
+      for (const row of rows.slice(rows.indexOf(heading) + 1)) {
+        const cell = row.children[product];
+        if (cell && visible(cell)) result.push({cell, row, price});
+      }
+    }
+    return result;
+  }
+
+  const productEditor = cell => [...(cell?.querySelectorAll('input:not([type="hidden"]),[contenteditable="true"]') || [])]
+    .find(field => visible(field) && !field.disabled && !field.readOnly);
+  const editorValue = field => clean(field?.isContentEditable ? field.textContent : field?.value);
+  function writeEditor(field, value) {
+    if (field.isContentEditable) field.textContent = value;
+    else Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value);
+    field.dispatchEvent(new Event('input', {bubbles:true}));
+    field.dispatchEvent(new Event('change', {bubbles:true}));
+  }
+
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+  async function addProduct(sku, sourcePrice, applyPrice, status) {
+    if (!enabled()) return;
+    const candidates = quoteProductCells().filter(({cell}) => {
+      const field = productEditor(cell);
+      const label = clean(cell.textContent);
+      return (!label || /^type to search(?:\.\.\.|…)?$/i.test(label)) &&
+        (field ? !editorValue(field) : /^type to search/i.test(label));
+    });
+    const target = candidates[0] || legacyProductSlot();
+    if (!target) {status.textContent='No empty Product field found. Add a blank quote line or use Copy SKU.';return;}
+    const {cell,row,price} = target;
+    const bounds = cell.getBoundingClientRect();
+    if (!productEditor(cell)) {
+      const placeholder = [...cell.querySelectorAll('span,a,button,div')].find(element =>
+        /^type to search(?:\.\.\.|…)?$/i.test(clean(element.textContent)) && visible(element));
+      (placeholder || cell).click();
+      await wait(100);
+    }
+    const active = document.activeElement;
+    const activeRect = active?.getBoundingClientRect();
+    const field = productEditor(cell) || (active?.matches('input:not([type="hidden"]),[contenteditable="true"]')
+      && !active.disabled && !active.readOnly && activeRect.width > 0
+      && activeRect.left < bounds.right && activeRect.right > bounds.left
+      && activeRect.top < bounds.bottom && activeRect.bottom > bounds.top ? active : null);
+    if (!field || editorValue(field) || !enabled()) {
+      status.textContent='Could not open the empty Product field. Use Copy SKU and paste it into Core.';return;
+    }
+    field.focus({preventScroll:true});
+    writeEditor(field,sku);
+    const exact = new RegExp(`(?:^|[^a-z0-9-])${sku.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?:$|[^a-z0-9-])`,'i');
+    for (let attempt=0;attempt<15 && field.isConnected && enabled() && status.isConnected;attempt++){
+      await wait(100);
+      const rect = field.getBoundingClientRect();
+      const matches = [...document.querySelectorAll('[role="option"], .k-list-item, .k-list li, .ui-menu-item')]
+        .filter(option => {
+          if (!visible(option) || !exact.test(clean(option.textContent))) return false;
+          const optionRect = option.getBoundingClientRect();
+          return optionRect.top >= rect.top && optionRect.top <= rect.bottom + 350
+            && optionRect.right > rect.left && optionRect.left < rect.right;
+        });
+      if (matches.length !== 1) continue;
+      matches[0].click();
+      if (applyPrice && /^\d+(?:\.\d{1,2})?$/.test(sourcePrice) && row && price >= 0) {
+        await wait(250);
+        if (!enabled() || !status.isConnected) return;
+        const priceField = row.isConnected && exact.test(clean(cell.textContent)) && productEditor(row.children[price]);
+        if (priceField) {
+          writeEditor(priceField,sourcePrice);
+          status.textContent=`Added ${sku} at AUD ${sourcePrice}. Review the line before saving.`;
+          return;
+        }
+      }
+      status.textContent=applyPrice && sourcePrice
+        ? `Selected ${sku}. Check the line and enter AUD ${sourcePrice} if needed.`
+        : `Selected ${sku}. Review the line before saving.`;
+      return;
+    }
+    if(status.isConnected)status.textContent=`Entered ${sku}. Select the matching product in Core before saving.`;
+  }
+
+  function legacyProductSlot() {
+    const section = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')]
+      .find(heading => /^quote$/i.test(clean(heading.textContent)) && visible(heading))?.parentElement;
+    if (!section) return null;
+    const labels = [...section.querySelectorAll('th,span,div,[role="columnheader"]')].filter(visible);
+    const header = labels.find(node => /^product$/i.test(clean(node.textContent)));
+    if (!header) return null;
+    const bounds = header.getBoundingClientRect();
+    const cell = labels.find(node => {
+      if (!/^type to search(?:\.\.\.|…)?$/i.test(clean(node.textContent))
+        || [...node.children].some(child => clean(child.textContent) === clean(node.textContent))) return false;
+      const rect = node.getBoundingClientRect();
+      return rect.top >= bounds.bottom && rect.right > bounds.left && rect.left < bounds.right;
+    });
+    return cell ? {cell, row:null, price:-1} : null;
+  }
+
   function renderRows(main,module,rows) {
     const search=make('input');search.type='search';search.placeholder='Search title, product, SKU or notes';search.setAttribute('aria-label','Search Australian source');
     const result=make('div'),status=make('p');status.setAttribute('role','status');main.append(search,status,result);
@@ -242,9 +349,22 @@
           const actions=make('div');actions.className='row';actions.append(button('Copy',()=>copy(text,status)),button('Fill field',()=>fillText(module.key,text,status),true));article.append(actions);result.append(article);}
       }else{
         const table=make('table'),head=make('tr');for(const title of ['SKU','Product','Source price (AUD)','Unit','Notes',''])head.append(make('th',title));table.append(head);
-        for(const row of filtered){const tr=make('tr'),sku=row.sku || row.code || row['product code'] || '';
-          for(const value of [sku || row.productcode || '',row.product || row.name || '',row.price || row.pricetier1 || '',row.unit || '',row.notes || row.memo || ''])tr.append(make('td',value));
-          const actions=make('td');actions.append(button('Copy SKU',()=>copy(sku || row.productcode || '',status)));tr.append(actions);table.append(tr);}
+        for(const row of filtered){const tr=make('tr'),sku=row.sku || row.code || row['product code'] || row.productcode || '';
+          const price=row.price || row.pricetier1 || '';
+          for(const value of [sku,row.product || row.name || '',price,row.unit || '',row.notes || row.memo || ''])tr.append(make('td',value));
+          const actions=make('td');
+          if (sku) {
+            const add = button('Add', async () => {
+              if (main.dataset.adding) return;
+              main.dataset.adding='true';
+              add.disabled=true;
+              try { await addProduct(sku,price,module.key==='install',status); }
+              catch { status.textContent='Could not add the product. Review the quote line or use Copy SKU.'; }
+              finally { delete main.dataset.adding; add.disabled=false; }
+            },true);
+            actions.append(add,button('Copy SKU',()=>copy(sku,status)));
+          }
+          tr.append(actions);table.append(tr);}
         result.append(table);
       }
     };search.oninput=draw;draw();

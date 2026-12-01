@@ -1,7 +1,7 @@
 # Luxi Living Australia — Cin7 Core installer
 
 This is a separate, manually installed Tampermonkey script:
-`userscripts/luxi-living-au-all-in-one.user.js` (0.1.4).
+`userscripts/luxi-living-au-all-in-one.user.js` (0.1.5).
 The New Zealand All-in-One and its resources are unchanged.
 
 Use a separate Australian Chrome profile with this installer. The New Zealand
@@ -71,8 +71,10 @@ Australian terms and actual price lists need business review before staff use.
 
 ## Manual / not included
 
-- Add products, quantities, prices and discounts using Core's normal product controls;
-  Copy SKU assists lookup. Automated line-item insertion is not implemented.
+- In a structured product list, **Add** enters the SKU in an empty Core product
+  field and selects a unique matching suggestion when available. Install Fees
+  applies the AUD price when Core exposes a price field on the matched line.
+  Review the line in Core before saving. **Copy SKU** is also available.
 - If the memo/comments field cannot be uniquely identified, use Copy and paste.
 - PDF product tables are displayed as the original document, not imported into
   product rows. Protected API feeds are not included.
