@@ -74,6 +74,18 @@ assert(!/@resource|livingculture\.co\.nz|living-culture-workflow|qyapi|supabase|
    assert.equal(headerCenters.length,4);
    assert.equal(new Set(headerCenters).size,1,'Show the label and all three shortcuts on one row');
    assert.equal(await page.locator('#scan + #luxi-au-quote-inline').count(),1);
+   await page.evaluate(()=>{
+    const actions=document.querySelector('#luxi-au-quote-inline .au-products');
+    for(const id of ['lc-omni-clearance-info-button','lc-cin7-new-products-button']){
+     actions.append(document.getElementById(id));
+    }
+   });
+   assert.equal(await page.getByRole('button',{name:/^(?:Clearance Info|New Products)$/}).count(),0,
+    'Legacy shortcuts stay hidden when their scripts move them beside Promo Summary');
+   await page.evaluate(()=>{
+    const scan=document.getElementById('scan');
+    scan.before(document.getElementById('lc-omni-clearance-info-button'),document.getElementById('lc-cin7-new-products-button'));
+   });
    assert.equal(await page.locator('label[for="quote-memo"] + #luxi-au-memo-inline').count(),1);
    for(const name of ['Install Fees','Custom Products','Quote Memo']){
     assert.equal(await page.getByRole('button',{name,exact:true}).evaluate(el=>getComputedStyle(el).color),'rgb(255, 255, 255)');
