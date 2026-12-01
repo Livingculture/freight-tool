@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Omni Living Culture Workflow
 // @namespace    livingculture-omni
-// @version      0.1.230
+// @version      0.1.231
 // @description  Adds Living Culture workflow tools and NZSO tracking to Cin7 Omni quotes and sales orders.
 // @author       Living Culture
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
@@ -1477,7 +1477,7 @@
     if (optionStart === null) return null;
     return (bookings || []).find((booking) => {
       if (Number.isFinite(booking.teslaStart) && Number.isFinite(booking.teslaEnd)) {
-        return optionStart < booking.teslaEnd && optionStart + 60 > booking.teslaStart;
+        return optionStart - 20 < booking.teslaEnd && optionStart + 40 > booking.teslaStart;
       }
       const bookedStart = parseSiteVisitTime(booking.time);
       if (bookedStart === null) return false;
@@ -1521,7 +1521,7 @@
           try {
             const data = JSON.parse(response.responseText || '{}');
             if (response.status >= 200 && response.status < 300 && data.ok) {
-              if (teslaBooked && data.teslaSupported !== true) {
+              if (teslaBooked && (data.teslaSupported !== true || data.teslaVisitLeadMinutes !== 20)) {
                 reject(new Error('Tesla availability is not available yet. Please try again shortly.'));
                 return;
               }
@@ -3875,7 +3875,7 @@
               </div>
             </div>
           </div>
-          <label hidden><input id="lcSvTesla" type="checkbox" /> Book Tesla for this visit (60 minutes)</label>
+          <label hidden><input id="lcSvTesla" type="checkbox" /> Book Tesla (20 min before, 40 min after visit starts)</label>
           <div class="lc-sv-grid">
             <div class="lc-sv-field"><label>Order ID</label><input id="lcSvOrder" /></div>
             <div class="lc-sv-field"><label>Placed By</label><input id="lcSvPlacedBy" list="lcWorkflowReps" /><datalist id="lcWorkflowReps">${workflowRepOptions.map(rep => `<option value="${escapeHtml(rep)}"></option>`).join('')}</datalist></div>
