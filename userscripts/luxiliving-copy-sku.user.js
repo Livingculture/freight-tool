@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living Copy SKU
 // @namespace    livingculture
-// @version      1.0
+// @version      1.1
 // @description  Adds a button to Luxi Living product pages to copy the current product SKU.
 // @match        https://luxiliving.com.au/products/*
 // @match        https://www.luxiliving.com.au/products/*
@@ -16,6 +16,11 @@
 
 (function () {
   'use strict';
+
+  if (window.top !== window.self || !/^(?:www\.)?luxiliving\.com\.au$/i.test(location.hostname)
+    || !/^\/(?:collections\/[^/]+\/)?products\/[^/]+/i.test(location.pathname)) return;
+  if (document.documentElement.hasAttribute('data-luxi-copy-sku-active')) return;
+  document.documentElement.setAttribute('data-luxi-copy-sku-active', '');
 
   const PANEL_ID = 'luxi-copy-sku-panel';
 
