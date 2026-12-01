@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Luxi Living AU All-in-One - Cin7 Core
 // @namespace    luxi-living-au-core
-// @version      0.1.1
+// @version      0.1.2
 // @description  Independent Luxi Living Australia quote tools and Australian source settings for Cin7 Core.
 // @match        https://inventory.dearsystems.com/*
 // @match        https://*.cin7core.com/*
@@ -272,11 +272,37 @@
       ontimeout:()=>{if(epoch===dialogEpoch)message.textContent='The Australian source timed out. Close and try again.';}
     });
   }
+  function positionQuoteTools(bar) {
+    const heading = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')]
+      .find(element => /^quote$/i.test(clean(element.textContent)) && visible(element));
+    const scan = [...document.querySelectorAll('button,a,[role="button"]')]
+      .find(element => !element.closest('[data-luxi-au-tools]') && /^(?:scan|family)$/i.test(clean(element.textContent)) && visible(element));
+    const memo = [...document.querySelectorAll('label,legend')]
+      .find(element => /^quote memo(?: info)?\s*:?$/i.test(clean(element.textContent)) && visible(element));
+    const memoButton = bar.querySelector('[data-au-memo]') || document.getElementById('luxi-au-memo-inline');
+    const inline = bar.querySelector('.au-groups') || document.getElementById('luxi-au-quote-inline');
+    if (memo && memoButton && memo.nextElementSibling !== memoButton) memo.after(memoButton);
+    else if (!memo && memoButton && !inline?.contains(memoButton)) inline?.querySelector('.au-buttons').prepend(memoButton);
+
+    if (scan && inline && scan.nextElementSibling !== inline) scan.after(inline);
+    else if (!scan && inline && !bar.contains(inline)) bar.querySelector('.au-header').after(inline);
+    const anchor = heading || (scan && scan.parentElement) ||
+      [...document.querySelectorAll('label')].find(element => /^comments$/i.test(clean(element.textContent)));
+    if (anchor && anchor.nextElementSibling !== bar) anchor.after(bar);
+    else if (!anchor && !bar.isConnected) document.body.prepend(bar);
+  }
+
   function mount() {
     scheduled=false;
-    if(!enabled()){document.getElementById(BAR)?.remove();if(document.getElementById(MODAL))closeDialog();return;}
-    if(document.getElementById(BAR))return;
-    const bar=make('div');bar.id=BAR;bar.setAttribute('aria-label','Luxi Living Australia quote tools');
+    if(!enabled()){document.querySelectorAll('[data-luxi-au-tools]').forEach(node=>node.remove());if(document.getElementById(MODAL))closeDialog();return;}
+    const existing = document.getElementById(BAR);
+    if(existing && document.getElementById('luxi-au-quote-inline') && document.getElementById('luxi-au-memo-inline')){
+      positionQuoteTools(existing);return;
+    }
+    existing?.remove();
+    document.getElementById('luxi-au-quote-inline')?.remove();
+    document.getElementById('luxi-au-memo-inline')?.remove();
+    const bar=make('div');bar.id=BAR;bar.dataset.luxiAuTools='';bar.setAttribute('aria-label','Luxi Living Australia quote tools');
     const style=make('style');style.textContent=`
       #${BAR}{display:block!important;box-sizing:border-box;width:100%;max-width:100%;min-width:0;padding:16px;margin:12px 0;background:#fff;border:1px solid #c7dfe1;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#23484d}
       #${BAR} *{box-sizing:border-box}
@@ -292,26 +318,33 @@
       #${BAR} button.au-settings,#${BAR} a{width:auto;min-height:32px;height:auto!important;padding:6px 10px!important;background:#fff!important;color:#21616a!important;border:1px solid #bcd6d9!important;white-space:nowrap}
       #${BAR} button:focus-visible,#${BAR} a:focus-visible{outline:3px solid #71c6cc!important;outline-offset:2px}
       #${BAR} .au-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid #e4eeee}
+      #luxi-au-quote-inline:not(#${BAR} *){display:inline-flex;flex-wrap:wrap;align-items:center;gap:8px;margin-left:8px;vertical-align:middle}
+      #luxi-au-quote-inline:not(#${BAR} *) .au-label{display:none}
+      #luxi-au-quote-inline:not(#${BAR} *) .au-buttons{display:inline-flex;flex-wrap:wrap;gap:8px}
+      #luxi-au-quote-inline:not(#${BAR} *) button,#luxi-au-memo-inline:not(#${BAR} *){display:inline-flex!important;position:static!important;float:none!important;align-items:center;min-height:34px;padding:0 14px!important;background:#00858e!important;color:#fff!important;border:1px solid #00858e!important;border-radius:4px;font:700 13px Arial,sans-serif;white-space:nowrap;cursor:pointer}
+      #luxi-au-memo-inline:not(#${BAR} *){margin:0 0 4px 8px;vertical-align:middle}
+      #${BAR} .au-buttons:empty,#${BAR} .au-groups>div:has(.au-buttons:empty){display:none}
       @media(max-width:1050px){#${BAR} .au-groups{grid-template-columns:1fr;gap:12px}}
       @media(max-width:600px){#${BAR}{padding:12px}#${BAR} .au-products{grid-template-columns:repeat(2,minmax(0,1fr))}}
     `;
     const header=make('div');header.className='au-header';
     const sources=button('AU Sources',setup);sources.className='au-settings';header.append(make('strong','Luxi Living AU'),sources);
-    const groups=make('div');groups.className='au-groups';
+    const groups=make('div');groups.className='au-groups';groups.id='luxi-au-quote-inline';groups.dataset.luxiAuTools='';
     for(const [title,kinds] of [['Quote text',['comments','memo']],['Products & pricing',['install','custom','promo','newProducts']]]){
       const group=make('div');group.setAttribute('role','group');group.setAttribute('aria-label',title);group.append(make('div',title));group.firstElementChild.className='au-label';
       const actions=make('div');actions.className=kinds.length===4?'au-buttons au-products':'au-buttons';
-      for(const module of modules.filter(item=>kinds.includes(item.key)))actions.append(button(module.label,()=>openModule(module)));
+      for(const module of modules.filter(item=>kinds.includes(item.key))){
+        const control = button(module.label,()=>openModule(module));
+        if(module.key==='memo'){control.id='luxi-au-memo-inline';control.dataset.auMemo='';control.dataset.luxiAuTools='';}
+        actions.append(control);
+      }
       group.append(actions);groups.append(group);
     }
     const website=make('a','Luxi website');website.href='https://luxiliving.com.au/';website.target='_blank';website.rel='noopener noreferrer';
     const shared=make('a','AU shared files');shared.href='https://drive.google.com/drive/folders/1lzVHJsc4ebnJwJlZmQ06X_9w7Sj2Fd56';shared.target='_blank';shared.rel='noopener noreferrer';
     const links=make('div');links.className='au-links';links.append(website,shared);
     bar.append(style,header,groups,links);
-    const heading=Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6')).find(element=>clean(element.textContent).toLowerCase()==='quote' && visible(element));
-    if(heading)heading.parentElement.insertBefore(bar,heading);
-    else {const comments=Array.from(document.querySelectorAll('label')).find(element=>clean(element.textContent).toLowerCase()==='comments');
-      if(comments)comments.parentElement.before(bar);else document.body.prepend(bar);}
+    positionQuoteTools(bar);
   }
   function schedule() { if(!scheduled){scheduled=true;setTimeout(mount,100);} }
   new MutationObserver(schedule).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
