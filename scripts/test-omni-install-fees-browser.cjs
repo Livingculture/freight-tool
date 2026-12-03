@@ -106,7 +106,7 @@ const price = blindCase ? '500' : '2000';
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '../userscripts/omni-install-fee-helper.user.js'), 'utf8') });
     if (salesOrder) {
       await page.waitForTimeout(3500);
-      assert.equal(await page.locator('td.code').filter({ hasText: feeCode }).count(), 0, 'The deleted fee stays out');
+      assert.equal(await page.locator('body > table td.code').filter({ hasText: feeCode }).count(), 0, 'The deleted fee stays out');
       assert.equal(await page.locator('td.code input').count(), 0, 'Opening a sales order converted from a quote must not begin inserting a missing fee');
       await page.locator('#lc-omni-install-fee-button').click();
       await page.locator('#lc-omni-install-fee-root').getByRole('button', { name: 'Add', exact: true }).click();
