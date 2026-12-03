@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Omni Living Culture Installation Fee Helper
 // @namespace    livingculture-omni
-// @version      0.1.23
-// @description  Automatically matches pergola and blind installation fees in Cin7 Omni, with a manual installation fee picker.
+// @version      0.1.24
+// @description  Automatically matches installation fees on Omni quotes, with a manual picker for quotes and sales orders.
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
 // @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/omni-install-fee-helper.user.js
 // @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/omni-install-fee-helper.user.js
@@ -166,9 +166,9 @@
       }
     }
   }
-  function quoteCellRect(row, key) {
+  function quoteCell(row, key) {
     const info = quoteTableInfo();
-    return info ? row.children[info.headings.indexOf(key)]?.getBoundingClientRect() || null : null;
+    return info && row.closest('table') === info.table ? row.children[info.headings.indexOf(key)] : null;
   }
   function quoteLines() {
     const info = quoteTableInfo();
@@ -342,10 +342,6 @@
     const wanted = clean(text).toLowerCase();
     return pageElements('body *').filter(element => clean(element.value || element.textContent).toLowerCase() === wanted).sort((a, b) => a.children.length - b.children.length)[0] || null;
   }
-  function header(text) {
-    const element = exactElement(text);
-    return element ? element.getBoundingClientRect() : null;
-  }
   function setValue(field, value) {
     if (!field) return false;
     field.focus();
@@ -360,59 +356,36 @@
     field.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: String(value).slice(-1) }));
     return true;
   }
-  function clickAt(x, y) {
+  function clickCell(cell) {
+    const rect = cell.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
     const element = document.elementFromPoint(x, y);
-    if (!element) return null;
+    if (!element || !cell.contains(element)) return;
     ['pointerdown', 'mousedown', 'mouseup', 'click'].forEach(type => element.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y })));
-    return element;
   }
-  function fieldNear(x, y) {
-    const active = document.activeElement;
-    if (active && (/^(INPUT|TEXTAREA)$/i.test(active.tagName) || active.isContentEditable)) {
-      const rect = active.getBoundingClientRect();
-      if (x >= rect.left - 12 && x <= rect.right + 12 && y >= rect.top - 12 && y <= rect.bottom + 12) return active;
-    }
-    return pageElements('input:not([type="hidden"]), textarea, [contenteditable="true"]')
-      .map(field => ({ field, rect: field.getBoundingClientRect() }))
-      .filter(item => x >= item.rect.left - 12 && x <= item.rect.right + 12 && Math.abs(item.rect.top + item.rect.height / 2 - y) < 90)
-      .sort((a, b) => Math.hypot(a.rect.left + a.rect.width / 2 - x, a.rect.top + a.rect.height / 2 - y) - Math.hypot(b.rect.left + b.rect.width / 2 - x, b.rect.top + b.rect.height / 2 - y))[0]?.field || null;
+  function cellEditor(cell) {
+    if (!cell?.isConnected) return null;
+    const editors = [...cell.querySelectorAll('input:not([type="hidden"]), textarea, [contenteditable="true"]')]
+      .filter(field => visible(field) && !field.matches(':disabled,[readonly],[aria-readonly="true"],[aria-disabled="true"]'));
+    if (editors.includes(document.activeElement)) return document.activeElement;
+    return editors.length === 1 ? editors[0] : null;
   }
   function emptyCodeField(sku = '') {
-    const code = header('Code');
-    if (!code) return null;
-    const codeHeader = exactElement('Code');
-    const headerCell = codeHeader?.closest('th,td');
-    const headerRow = headerCell?.closest('tr');
-    const table = headerRow?.closest('table');
-    if (headerCell && headerRow && table) {
-      const columnIndex = Array.from(headerRow.children).indexOf(headerCell);
-      const cells = Array.from(table.querySelectorAll('tr')).slice(1)
-        .map(row => row.children[columnIndex])
-        .filter(cell => cell && visible(cell));
-      const productIndex = Array.from(headerRow.children).findIndex(cell => clean(cell.textContent).replace(/[^a-z]/gi, '').toLowerCase() === 'product');
-      const unfinished = sku && cells.find(cell => {
-        const value = clean(cell.querySelector('input,textarea')?.value || cell.textContent);
-        const product = cell.parentElement.children[productIndex];
-        const name = clean(product?.querySelector('input,textarea')?.value || product?.textContent);
-        return value.toUpperCase() === sku.toUpperCase() && product && (!name || /^search\.{0,3}$/i.test(name));
-      });
-      if (unfinished) return { field: unfinished, rect: unfinished.getBoundingClientRect() };
-      const emptyCell = cells.find(cell => {
-        const value = clean(cell.querySelector('input,textarea')?.value || cell.textContent);
-        return !value || /^search\.{0,3}$/i.test(value);
-      });
-      if (emptyCell) return { field: emptyCell, value: clean(emptyCell.textContent), placeholder: '', rect: emptyCell.getBoundingClientRect() };
+    const info = quoteTableInfo();
+    if (!info) return null;
+    let emptyCell = null;
+    for (const row of info.table.rows) {
+      if (row === info.headingRow) continue;
+      const cell = row.children[info.headings.indexOf('code')];
+      if (!cell || !visible(cell) || row.cells.length !== info.headings.length) continue;
+      const code = cellValue(row, info.headings, 'code');
+      const product = cellValue(row, info.headings, 'product');
+      if (product && !/^search\.{0,3}$/i.test(product)) continue;
+      if (sku && code.toUpperCase() === sku.toUpperCase()) return cell;
+      if (!emptyCell && (!code || /^search\.{0,3}$/i.test(code))) emptyCell = cell;
     }
-    return pageElements('body *')
-      .map(field => ({
-        field,
-        value: clean(field.value || field.textContent),
-        placeholder: clean(field.placeholder),
-        rect: field.getBoundingClientRect()
-      }))
-      .filter(item => item.rect.top > code.bottom && item.rect.left < code.right + 20 && item.rect.right > code.left - 20)
-      .filter(item => /^search\.{0,3}$/i.test(item.value) || /search/i.test(item.placeholder))
-      .sort((a, b) => a.rect.top - b.rect.top || a.field.children.length - b.field.children.length)[0] || null;
+    return emptyCell;
   }
   async function waitForEmptyCodeField(sku = '', timeout = 3000) {
     const deadline = Date.now() + timeout;
@@ -423,7 +396,7 @@
     }
     return empty;
   }
-  async function chooseDropdown(sku, input, confirmed = () => false, locateInput = () => input) {
+  async function chooseDropdown(sku, input, confirmed = () => false, locateInput = () => input, mayContinue = () => true) {
     const wanted = sku.toLowerCase();
     let lastSelectionAt = 0;
     let lastValueAt = Date.now();
@@ -440,7 +413,9 @@
     for (let attempt = 0; attempt < 200; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 60));
       if (confirmed()) return true;
+      if (!mayContinue()) return false;
       const liveInput = locateInput();
+      if (!liveInput) continue;
       if (liveInput && liveInput !== input) {
         input = liveInput;
         commitAttempts = 0;
@@ -481,6 +456,7 @@
         });
         await new Promise(resolve => setTimeout(resolve, 300));
         if (confirmed()) return true;
+        if (!mayContinue() || locateInput() !== input) continue;
         // Omni may close its results after choosing the code, but still needs
         // Enter on the Code editor before it loads the rest of the product.
         if (input.isConnected && clean(input.value).toLowerCase() === wanted) {
@@ -516,14 +492,14 @@
     element.classList.add('show');
     setTimeout(() => element.classList.remove('show'), 2600);
   }
-  async function addItem(item) {
+  async function addItem(item, mayContinue = () => true) {
     // After a pergola is chosen, Omni sometimes finishes the saved line before
     // it renders the next blank line. Wait briefly instead of abandoning the fee.
     const empty = await waitForEmptyCodeField(item.code);
     if (!empty) { toast('No empty Omni product line was found.', true); return false; }
-    empty.field.scrollIntoView({ block: 'nearest' });
-    empty.rect = empty.field.getBoundingClientRect();
-    let targetRow = empty.field.closest('tr');
+    if (!mayContinue()) return false;
+    empty.scrollIntoView({ block: 'nearest' });
+    let targetRow = empty.closest('tr');
     const previousRows = new Set(quoteTableInfo()?.table.querySelectorAll('tr') || []);
     const confirmedRow = () => {
       const info = quoteTableInfo();
@@ -535,16 +511,17 @@
       return candidates.length === 1 ? candidates[0] : null;
     };
     close();
-    let rowY = empty.rect.top + empty.rect.height / 2;
-    clickAt(empty.rect.left + empty.rect.width / 2, rowY);
+    clickCell(empty);
     let codeInput = null;
     for (let attempt = 0; attempt < 10 && !codeInput; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 40));
-      codeInput = fieldNear(empty.rect.left + empty.rect.width / 2, rowY);
+      codeInput = cellEditor(empty);
     }
     if (!codeInput) { toast('Could not open the Omni Code search field.', true); return false; }
+    if (!mayContinue()) return false;
     setValue(codeInput, item.code);
-    await chooseDropdown(item.code, codeInput, confirmedRow, () => fieldNear(empty.rect.left + empty.rect.width / 2, rowY));
+    await chooseDropdown(item.code, codeInput, confirmedRow, () => cellEditor(empty), mayContinue);
+    if (!mayContinue()) return false;
     let insertedRow = null;
     for (let attempt = 0; attempt < 30; attempt += 1) {
       await new Promise(resolve => setTimeout(resolve, 60));
@@ -554,21 +531,18 @@
     if (!insertedRow) { toast(`Could not confirm ${item.code} in Omni. Check the line before trying again.`, true); return false; }
     targetRow = insertedRow;
     targetRow.scrollIntoView({ block: 'nearest' });
-    const rowRect = targetRow.getBoundingClientRect();
-    rowY = rowRect.top + rowRect.height / 2;
     const quantityInfo = quoteTableInfo();
     const currentQuantity = quantityInfo ? Number(cellValue(targetRow, quantityInfo.headings, 'qtyordered').replace(/,/g, '')) : null;
     if (item.quantity && currentQuantity !== item.quantity) {
-      const quantity = quoteCellRect(targetRow, 'qtyordered') || header('Qty Ordered');
+      const quantity = quoteCell(targetRow, 'qtyordered');
       if (!quantity) { console.warn('[LC installation fees] Quantity field not found.', item.code); return false; }
-      const x = quantity.left + quantity.width / 2;
-      clickAt(x, rowY);
+      clickCell(quantity);
       let quantityInput = null;
       for (let attempt = 0; attempt < 10 && !quantityInput; attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, 40));
-        quantityInput = fieldNear(x, rowY);
+        quantityInput = cellEditor(quantity);
       }
-      if (!quantityInput || (targetRow?.isConnected && quantityInput.closest('tr') && quantityInput.closest('tr') !== targetRow)) {
+      if (!quantityInput || !mayContinue()) {
         console.warn('[LC installation fees] Could not set quantity.', item.code, item.quantity); return false;
       }
       setValue(quantityInput, String(item.quantity));
@@ -579,22 +553,19 @@
     if (!currentRow) { toast(`Could not locate ${item.code} after Omni updated the line. Check its price.`, true); return false; }
     targetRow = currentRow;
     targetRow.scrollIntoView({ block: 'nearest' });
-    const currentRect = targetRow.getBoundingClientRect();
-    rowY = currentRect.top + currentRect.height / 2;
     const priceInfo = quoteTableInfo();
     const expectedPrice = Number(String(item.price).replace(/[^\d.-]/g, ''));
     const currentPrice = priceInfo ? Number(cellValue(targetRow, priceInfo.headings, 'unitprice').replace(/[^\d.-]/g, '')) : null;
     if (Number.isFinite(expectedPrice) && currentPrice === expectedPrice) return true;
-    const price = quoteCellRect(targetRow, 'unitprice') || quoteCellRect(targetRow, 'price') || header('Unit Price') || header('Price');
+    const price = quoteCell(targetRow, 'unitprice') || quoteCell(targetRow, 'price');
     if (price) {
-      const x = price.left + price.width / 2;
-      clickAt(x, rowY);
+      clickCell(price);
       let priceInput = null;
       for (let attempt = 0; attempt < 5 && !priceInput; attempt += 1) {
         await new Promise(resolve => setTimeout(resolve, 40));
-        priceInput = fieldNear(x, rowY);
+        priceInput = cellEditor(price);
       }
-      if (priceInput && (!targetRow?.isConnected || !priceInput.closest('tr') || priceInput.closest('tr') === targetRow)) {
+      if (priceInput && mayContinue()) {
         setValue(priceInput, String(item.price).replace(/[^\d.]/g, ''));
         sendKey(priceInput, 'Tab', 9);
         priceInput.blur();
@@ -607,6 +578,18 @@
     const focused = active?.shadowRoot?.activeElement || active;
     return Date.now() < Number(window.__lcOmniEditingUntil || 0)
       || Boolean(focused && (/^(INPUT|TEXTAREA|SELECT)$/i.test(focused.tagName) || focused.isContentEditable));
+  }
+  function isQuote() {
+    const heading = pageElements('h1,h2,h3,h4,h5,h6,[role="heading"]')
+      .find(element => /^(?:Edit|New)\s+(?:Quote|Sales Order)\b/i.test(clean(element.textContent)));
+    const title = clean(heading?.textContent || document.title);
+    if (!/^(?:Edit|New)\s+Quote\b/i.test(title)) return false;
+    // A conversion may change the primary type before Omni updates the heading.
+    return !pageElements('select').some(select => {
+      const selected = clean(select.selectedOptions[0]?.textContent);
+      return /^sales order$/i.test(selected)
+        && [...select.options].some(option => /^quote$/i.test(clean(option.textContent)));
+    });
   }
   function memoRequiresInstallation(text) {
     const memo = clean(text);
@@ -636,7 +619,8 @@
     return JSON.stringify([location.href, quoteMemoText(), quoteLines()]);
   }
   async function addMatchedFees() {
-    if (addingMatchedFees || !memoRequiresInstallation(quoteMemoText())) return;
+    const mayContinue = () => isQuote() && memoRequiresInstallation(quoteMemoText());
+    if (addingMatchedFees || !mayContinue()) return;
     addingMatchedFees = true;
     const button = getButton();
     button.disabled = true;
@@ -644,15 +628,16 @@
       const initialKey = quoteKey();
       if (!items.length) await prepareFees();
       if (!items.length) throw new Error('Installation pricing could not be loaded. Open Install Fees to retry.');
-      if (initialKey !== quoteKey() || editingQuote() || !memoRequiresInstallation(quoteMemoText())) return;
+      if (initialKey !== quoteKey() || editingQuote() || !mayContinue()) return;
       const plan = matchedFeePlan(quoteLines(), items);
       for (const fee of plan.fees) {
         if (automaticallyAddedFeeCodes.has(fee.code.toUpperCase())) continue;
-        if (editingQuote() || !memoRequiresInstallation(quoteMemoText())) return;
+        if (editingQuote() || !mayContinue()) return;
         // Recheck after each insertion; Omni may rerender the entire quote table.
         const stillNeeded = matchedFeePlan(quoteLines(), items).fees.find(item => item.code === fee.code);
         if (!stillNeeded) continue;
-        if (!await addItem(stillNeeded)) {
+        if (!await addItem(stillNeeded, mayContinue)) {
+          if (!mayContinue()) return;
           const failedKey = quoteKey();
           if (failedKey === failedQuoteKey) failedQuoteAttempts += 1;
           else { failedQuoteKey = failedKey; failedQuoteAttempts = 1; }
@@ -689,7 +674,7 @@
     }, delay);
   }
   function checkAutomaticFees() {
-    if (addingMatchedFees || document.hidden || editingQuote()) return;
+    if (addingMatchedFees || document.hidden || editingQuote() || !isQuote()) return;
     if (document.getElementById(ROOT_ID)?.shadowRoot?.getElementById('modal')?.classList.contains('open')) return;
     if (!memoRequiresInstallation(quoteMemoText())) return;
     const lines = quoteLines();

@@ -9,7 +9,8 @@ const { chromium } = require('playwright');
     const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
     await page.route('https://go.cin7.com/**', route => route.fulfill({ contentType: 'text/html', body: `
       <style>td,th{width:150px;height:42px;border:1px solid #ddd}table{border-collapse:collapse}input{width:130px}</style>
-      <label>Delivery Instructions<textarea aria-label="Delivery Instructions">Installation required</textarea></label>
+      <h1>Edit Quote - Example - NZSO-99999</h1>
+      <input id="selected-customer" value="Example" readonly><label>Delivery Instructions<textarea aria-label="Delivery Instructions">Installation required</textarea></label>
       <table id="quote"><tr><th>Code</th><th>Product</th><th>Option1</th><th>Option2</th><th>Option3</th><th>Qty Ordered</th><th>Unit Price</th></tr>
       <tr><td>CS123</td><td>Tasman Motorised Freestanding Louvre Roof Aluminium Pergola</td><td>4 x 3m</td><td>Black</td><td></td><td>1</td><td>9999</td></tr></table>
       <button>Add a new line</button>` }));
@@ -33,7 +34,10 @@ const { chromium } = require('playwright');
               window.codeEditorReplaced = true;
               const replacement = document.createElement('input');
               editor.replaceWith(replacement);
-              replacement.focus();
+              const customer = document.getElementById('selected-customer');
+              const rect = replacement.getBoundingClientRect();
+              customer.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;z-index:-1`;
+              customer.focus();
               watch(replacement);
               return;
             }
@@ -66,6 +70,7 @@ const { chromium } = require('playwright');
     assert(await page.evaluate(() => window.blankLineAddedAt > 0), 'The blank line was deliberately added after automatic matching began');
     assert.equal(await page.evaluate(() => window.codeEditorReplaced), true, 'The fixture reproduced Omni replacing the first Code editor');
     assert.equal(await page.locator('#quote td').filter({ hasText: /^AS10037$/ }).count(), 1);
+    assert.equal(await page.locator('#selected-customer').inputValue(), 'Example', 'The SKU stays in the Code editor even when a nearby field receives focus');
     console.log('PASS: Automatic installation waits for Omni to create its delayed blank product line.');
   } finally {
     await browser.close();

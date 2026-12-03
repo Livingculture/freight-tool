@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const salesOrder = process.argv.includes('--sales-order');
 const blindCase = process.argv.includes('--blind');
 const cachedPricing = process.argv.includes('--cached');
 const feeCode = blindCase ? 'AS10140' : 'AS10037';
@@ -11,11 +12,14 @@ const price = blindCase ? '500' : '2000';
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const mode of (process.argv.includes('--native') ? ['native', 'dismissed'] : ['dropdown', 'keyboard', 'native', 'dismissed'])) {
+    for (const mode of (salesOrder ? ['dropdown'] : process.argv.includes('--native') ? ['native', 'dismissed'] : ['dropdown', 'keyboard', 'native', 'dismissed'])) {
     const keyboardSelection = mode !== 'dropdown';
     const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
     await page.route('https://go.cin7.com/**', route => route.fulfill({ contentType: 'text/html', body: `
       <style>td,th{width:160px;height:42px;border:1px solid #ddd}table{border-collapse:collapse}input{width:130px}button{height:36px}</style>
+      <h1>Edit ${salesOrder ? 'Sales Order' : 'Quote'} - Example - NZSO-99999</h1>
+      <input aria-label="Selected Customer" value="Example" readonly>
+      ${salesOrder ? '<input aria-label="Secondary Type" value="Quote" readonly>' : ''}
       <label for="memo">Delivery Instructions</label><textarea id="memo" aria-label="Delivery Instructions"></textarea>
       <table><tr><th>Code</th><th>Product</th><th>Option1</th><th>Option2</th><th>Option3</th><th><span>Qty</span><span>Ordered</span></th><th><span>Unit</span><span>Price</span></th></tr>
       <tr><td>CS123</td><td>Tasman Motorised Freestanding Pergola</td><td>4 x 3m</td><td>Black</td><td></td><td>2</td><td>9999</td></tr>
@@ -98,7 +102,21 @@ const price = blindCase ? '500' : '2000';
       localStorage.setItem('lc-omni-install-fees-v1', `Product Code,Name,Price\n${feeCode},${feeName},${price}`);
       localStorage.setItem('lc-omni-install-fees-v1:loaded-at', String(Date.now() - 60000));
     }, { feeCode, feeName, price });
+    if (salesOrder) await page.locator('#memo').evaluate(memo => { memo.value = 'Installation required'; });
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname, '../userscripts/omni-install-fee-helper.user.js'), 'utf8') });
+    if (salesOrder) {
+      await page.waitForTimeout(3500);
+      assert.equal(await page.locator('td.code').filter({ hasText: feeCode }).count(), 0, 'The deleted fee stays out');
+      assert.equal(await page.locator('td.code input').count(), 0, 'Opening a sales order converted from a quote must not begin inserting a missing fee');
+      await page.locator('#lc-omni-install-fee-button').click();
+      await page.locator('#lc-omni-install-fee-root').getByRole('button', { name: 'Add', exact: true }).click();
+      await page.waitForFunction(price => document.querySelector('td.code')?.parentElement.children[6].querySelector('input').value === price, price);
+      assert.equal(await page.locator('td.code').first().textContent(), feeCode, 'Manual addition remains available on a sales order');
+      assert.equal(await page.getByRole('textbox', { name: 'Selected Customer' }).inputValue(), 'Example');
+      console.log('PASS: reopening a sales order leaves deleted fees out and manual Install Fees still works');
+      await page.close();
+      continue;
+    }
     const placeholders = await page.locator('#option-placeholders').evaluate(row => [...row.children].slice(2, 5).map(cell => ({ text: cell.textContent, color: getComputedStyle(cell).color })));
     assert.deepEqual(placeholders.map(cell => cell.text), ['#N/A', '#N/A', '#N/A'], 'Keep native saved values unchanged');
     assert.equal(placeholders[0].color, 'rgba(0, 0, 0, 0)');
