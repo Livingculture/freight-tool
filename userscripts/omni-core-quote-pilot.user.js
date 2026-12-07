@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Core Quote Import Pilot
 // @namespace    livingculture-omni
-// @version      0.2.5
+// @version      0.2.6
 // @description  Copy Core quote line items to a new Omni quote. Customer details and charges are optional. Never saves or approves.
 // @match        https://go.cin7.com/*
 // @match        https://inventory.dearsystems.com/*
@@ -12,6 +12,11 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
+// @grant        GM_openInTab
+// @grant        GM_addValueChangeListener
+// @match        https://living-culture-workflow.vercel.app/quote-request-trial/queue*
+// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/omni-core-quote-pilot.user.js
+// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/omni-core-quote-pilot.user.js
 // ==/UserScript==
 
 (function () {
@@ -32,6 +37,67 @@
   const pendingKey = 'lc-core-api-quote-transfer-v1';
   const tabKey = 'lc-core-api-quote-transfer-tab-v1';
   let lookupInFlight = false;
+  const queueKey = 'lc-workflow-quote-';
+  const idPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+  if (location.origin === workflowOrigin && /^\/quote-request-trial\/queue\/?$/.test(location.pathname)) {
+    connectQueue();
+    return;
+  }
+
+  function connectQueue() {
+    const activeKey = queueKey + 'active';
+    const active = JSON.parse(sessionStorage.getItem(activeKey) || '{}');
+    const save = () => sessionStorage.setItem(activeKey, JSON.stringify(active));
+    const reporting = new Set();
+    async function report(claim, result) {
+      if (!result || !active[claim] || reporting.has(claim)) return;
+      reporting.add(claim);
+      try {
+        const response = await fetch('/api/quote-request-queue', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...active[claim], action: 'result', claim, filled: result.filled, message: result.message }),
+        });
+        if (!response.ok) return;
+        GM_deleteValue(queueKey + 'result-' + claim);
+        delete active[claim];
+        save();
+        window.postMessage({ type: 'lc-quote-queue-updated' }, location.origin);
+      } finally {
+        reporting.delete(claim);
+      }
+    }
+    function checkResult(claim) {
+      void report(claim, GM_getValue(queueKey + 'result-' + claim, null)).catch(() => {});
+    }
+    function watch(claim) {
+      const key = queueKey + 'result-' + claim;
+      GM_addValueChangeListener(key, (_name, _old, result) => { void report(claim, result).catch(() => {}); });
+      checkResult(claim);
+    }
+    Object.keys(active).forEach(watch);
+    window.addEventListener('message', event => {
+      if (event.source !== window || event.origin !== workflowOrigin) return;
+      if (event.data?.type === 'lc-quote-queue-ping') {
+        window.postMessage({ type: 'lc-quote-queue-ready' }, location.origin);
+        Object.keys(active).forEach(checkResult);
+      }
+      if (event.data?.type !== 'lc-quote-queue-launch') return;
+      const { claim, requestId, optionId, draft } = event.data.transfer || {};
+      if (!idPattern.test(claim) || !idPattern.test(requestId) || (!idPattern.test(optionId) && optionId !== 'first')
+        || !draft?.lines?.length || !(draft.expires > Date.now()) || active[claim]) return;
+      active[claim] = { requestId, optionId };
+      save();
+      watch(claim);
+      try {
+        GM_setValue(queueKey + claim, draft);
+        GM_openInTab('https://go.cin7.com/#lc-queue-quote=' + claim, { active: true, insert: true, setParent: true });
+      } catch {
+        GM_deleteValue(queueKey + claim);
+        void report(claim, { filled: false, message: 'Chrome could not open the new Omni tab.' }).catch(() => {});
+      }
+    });
+  }
+
   const isOmni = location.hostname === 'go.cin7.com';
   const isCore = !isOmni && /\.(?:dearsystems|cin7core|cin7)\.com$/.test(location.hostname);
   if (!isOmni && !isCore) return;
@@ -96,13 +162,25 @@
     if (marker && stored?.nonce === marker && stored.expires > Date.now() && stored.expires <= Date.now()+600000) handoff = stored;
     else if (marker) sessionStorage.removeItem(tabKey);
   } catch { /* Missing/expired handoffs never trigger a quote edit. */ }
+  const queueMarker = new URLSearchParams(location.hash.slice(1)).get('lc-queue-quote');
+  if (queueMarker && idPattern.test(queueMarker)) {
+    sessionStorage.setItem(queueKey, queueMarker);
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  const queueClaim = sessionStorage.getItem(queueKey);
+  const queueDraft = idPattern.test(queueClaim) ? GM_getValue(queueKey + queueClaim, null) : null;
+  const queuePending = queueDraft?.expires > Date.now();
+  if (queueClaim && !queuePending) {
+    GM_deleteValue(queueKey + queueClaim);
+    sessionStorage.removeItem(queueKey);
+  }
   if (!/\/Cloud\/TransactionEntry\/TransactionEntry\.aspx$/i.test(location.pathname)) {
-    if (handoff) {
+    if (handoff || queuePending) {
       let attempts = 0;
       const timer = setInterval(() => {
         const links = [...document.querySelectorAll('a')].filter(link => visible(link) && /^new\s+quote$/i.test(clean(link.textContent)));
         if (links.length === 1) { clearInterval(timer); links[0].click(); }
-        else if (++attempts >= 60) { clearInterval(timer); window.alert('Core quote loaded. Open New Quote in this same Omni tab to continue the transfer.'); }
+        else if (++attempts >= 60) { clearInterval(timer); window.alert('Open New Quote in this same Omni tab to continue preparing your quote.'); }
       },250);
     }
     return;
@@ -248,10 +326,10 @@
     return true;
   }
 
-  async function editor(cell) {
+  async function editor(cell, selector = 'input:not([type="hidden"])') {
     if (!cell || !visible(cell)) throw new Error('The required grid cell is missing.');
     cell.scrollIntoView({ block: 'center' });
-    const before = new Set([...document.querySelectorAll('input')].filter(visible));
+    const before = new Set([...document.querySelectorAll(selector)].filter(visible));
     // Omni may attach the editor to the page rather than inside the grid cell.
     // Only accept an activated/new input directly overlapping this cell.
     const rect = cell.getBoundingClientRect();
@@ -269,10 +347,10 @@
       target.dispatchEvent(event);
     }
     for (let attempt = 0; attempt < 15; attempt++) {
-      const fields = [...cell.querySelectorAll('input:not([type="hidden"])')].filter(visible);
+      const fields = [...cell.querySelectorAll(selector)].filter(visible);
       if (fields.length === 1) return fields[0];
       if (fields.length > 1) throw new Error('Multiple editors appeared in the selected grid cell.');
-      const overlays = [...document.querySelectorAll('input:not([type="hidden"])')].filter(input =>
+      const overlays = [...document.querySelectorAll(selector)].filter(input =>
         !input.disabled && !input.readOnly && !cell.contains(input) && overCell(input, cell) &&
         (document.activeElement === input || !before.has(input)));
       if (overlays.length > 1) throw new Error('Multiple floating editors overlap the selected grid cell.');
@@ -332,7 +410,7 @@
         const nearby = [...document.querySelectorAll('[role="option"],.ui-menu-item,li,a,div,span,td')].filter(node => {
           if (node.closest('table') === info.table || node.closest('#lc-core-import')) return false;
           const text = clean(node.textContent).toUpperCase();
-          if (!/^[A-Z]{2}\d/.test(text) || text.length > 500 || !visible(node)) return false;
+          if ((!/^[A-Z]{2}\d/.test(text) && text !== line.sku && !text.startsWith(line.sku + ' ')) || text.length > 500 || !visible(node)) return false;
           const r = node.getBoundingClientRect();
           return r.height <= 120 && Math.abs(r.top - rect.bottom) < 420 && r.right > rect.left && r.left < rect.right + 400;
         });
@@ -458,7 +536,10 @@
     const names=[...new Set([customer.name,customer.accountName].map(value=>clean(value).toLowerCase()).filter(Boolean))];
     const selected=()=>clean(nativeField('Selected Customer','',false)?.value);
     const email=()=>clean(nativeField('Email Address','Contact')?.value).toLowerCase();
-    const confirmed=()=>Boolean(selected()) && (customer.email ? email()===customer.email.toLowerCase() : names.includes(selected().toLowerCase()));
+    const phone = value => clean(value).replace(/[^\d]/g,'').replace(/^64/,'0');
+    const confirmed=()=>Boolean(selected()) && (customer.email ? email()===customer.email.toLowerCase() :
+      customer.requirePhone ? ['Mobile', 'Phone'].some(label => phone(nativeField(label, 'Contact', false)?.value) === phone(customer.phone)) :
+        names.includes(selected().toLowerCase()));
     if (selected()) { if(confirmed())return; throw new Error('A different Omni customer is already selected. No customer was overwritten.'); }
     let search=nativeField('First Name','Contact');
     search.scrollIntoView({block:'center'});
@@ -488,6 +569,7 @@
       }
       await wait(100);
     }
+    if (customer.queue) throw new Error('Could not confirm the matched customer in Omni. Check the customer in the opened tab.');
     throw new Error('Could not confirm the Core customer in Omni by email/name. Uncheck Include customer details and charges to copy line items only, or select the correct customer in Omni before retrying the full quote. No product lines have been added.');
   }
 
@@ -536,8 +618,8 @@
       await writeNative(memo,value,'Quote memo');
   }
 
-  async function fillCharges() {
-    for(const [label,item] of [['Freight Costs',quote.freight],['Surcharge',quote.surcharge],['Discount',quote.discount]]) {
+  async function fillCharges(charges = [['Freight Costs',quote.freight],['Surcharge',quote.surcharge],['Discount',quote.discount]]) {
+    for(const [label,item] of charges) {
       const labels=[...document.querySelectorAll('label,button,td,span,div,strong')].filter(node=>visible(node)&&key(node.textContent)===key(label));
       const pairs=[];
       for(const node of labels){
@@ -689,7 +771,102 @@
     } catch (error) { status('Stopped: ' + error.message + (started ? '\nSome lines may already be filled. Inspect them manually; this pilot will not rerun on this page.' : '')); }
     finally { busy = false; controls(); if (!dialog.open) dialog.showModal(); }
   });
-  if(handoff) {
+  async function prepareQueueQuote(draft) {
+    const note = document.createElement('p');
+    note.setAttribute('role', 'status');
+    shadow.prepend(note);
+    note.textContent = 'Preparing your Workflow quote…';
+    busy = true;
+    started = true;
+    controls();
+    try {
+      const grid = assertNewQuote();
+      sessionUrl = location.href;
+      if (grid.rows.some(row => !blank(valueOf(cellFor(row, grid, 'code'))) || !blank(valueOf(cellFor(row, grid, 'product'))))) {
+        throw new Error('This quote already has product lines.');
+      }
+      const { customer, existingCustomer, option, lines, freight } = draft;
+      const [firstName, ...lastName] = clean(customer.name).split(' ');
+      const expectedFields = [];
+      async function fill(label, section, value) {
+        if (!value) return;
+        await writeNative(nativeField(label, section), value, label);
+        expectedFields.push({ label, section, value });
+      }
+      if (existingCustomer) {
+        await selectCustomer({ ...existingCustomer, accountName: existingCustomer.company,
+          firstName: clean(existingCustomer.name).split(' ')[0], requirePhone: true, queue: true });
+      } else {
+        if (clean(nativeField('Selected Customer', '', false)?.value)) throw new Error('This quote already has a customer.');
+        await fill('First Name', 'Contact', firstName);
+        await fill('Last Name', 'Contact', lastName.join(' '));
+        await fill('Email Address', 'Contact', customer.email);
+        await fill('Mobile', 'Contact', customer.phone);
+      }
+      if (option.fulfilment !== 'Pickup') {
+        await fill('Delivery Address 1', '', customer.address);
+        if (/^\d{4}$/.test(option.area)) await fill('Delivery Postal Code', '', option.area);
+        else await fill('Delivery City', '', option.area);
+      } else {
+        await fill('Billing Address 1', '', customer.address);
+      }
+      for (const line of lines) {
+        await addProduct(line);
+        await numericField(line, 'qtyordered', line.quantity);
+      }
+      if (option.customComments) {
+        const { row, info } = matchedRow(lines[0].sku);
+        const heading = ['comments', 'comment', 'notes'].find(name => info.headings.includes(name));
+        const input = await editor(cellFor(row, info, heading), 'input:not([type="hidden"]),textarea');
+        await writeNative(input, option.customComments, 'Custom Comments');
+        if (input.isConnected) editorKey(input, 'Tab', 9);
+        await wait(150);
+        const current = matchedRow(lines[0].sku);
+        if (!current || valueOf(cellFor(current.row, current.info, heading)) !== clean(option.customComments)) {
+          throw new Error('Omni did not retain Custom Comments.');
+        }
+      }
+      const internal = ['Workflow ' + option.label, ...option.summary.split(' · '), ...option.notes.split(/\r?\n/)]
+        .map(clean).filter(Boolean).map(text => '• ' + text).join('\n');
+      await fill('Internal Comments', '', internal);
+      if (freight) await fillCharges([['Freight Costs', freight]]);
+      const project = nativeField('Project Name');
+      if (clean(project.value)) {
+        if (project instanceof HTMLSelectElement) {
+          if (![...project.options].some(item => item.value === '')) throw new Error('Clear Project Name before saving.');
+          project.value = '';
+          project.dispatchEvent(new Event('change', { bubbles: true }));
+        } else {
+          await writeNative(project, '', 'Project Name');
+        }
+      }
+      const normalizeLines = value => String(value).replace(/\r\n/g, '\n').trim();
+      for (const { label, section, value } of expectedFields) {
+        if (normalizeLines(nativeField(label, section).value) !== normalizeLines(value)) throw new Error('Omni did not retain ' + label + '.');
+      }
+      if (clean(nativeField('Project Name').value)) throw new Error('Clear Project Name before saving.');
+      const finalGrid = assertNewQuote();
+      const populated = finalGrid.rows.filter(row => !blank(valueOf(cellFor(row, finalGrid, 'code'))));
+      if (populated.length !== lines.length || lines.some(line => {
+        const match = matchedRow(line.sku);
+        return !match || numberOf(cellFor(match.row, match.info, 'qtyordered')) !== line.quantity;
+      })) throw new Error('Omni product codes or quantities changed during preparation.');
+      note.textContent = 'Workflow quote filled. Review it before saving or sending.';
+      GM_setValue(queueKey + 'result-' + queueClaim, { filled: true, message: note.textContent });
+    } catch (error) {
+      note.textContent = 'Quote needs attention. ' + error.message;
+      GM_setValue(queueKey + 'result-' + queueClaim, { filled: false, message: note.textContent });
+    } finally {
+      busy = false;
+      controls();
+    }
+  }
+
+  if (queuePending) {
+    sessionStorage.removeItem(queueKey);
+    GM_deleteValue(queueKey + queueClaim);
+    void prepareQueueQuote(queueDraft);
+  } else if(handoff) {
     const pending=handoff;handoff=null;
     sessionStorage.removeItem(tabKey);
     if(typeof GM_deleteValue==='function')GM_deleteValue(pendingKey);

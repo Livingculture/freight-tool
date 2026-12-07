@@ -262,6 +262,116 @@ document.querySelectorAll('#products tr input:not(.code)').forEach(input=>input.
     assert.equal(await page.locator('#lc-core-import').count(), 1);
     assert.equal(requests.some(url=>/api|ExternalApi|supabase/i.test(url)), false);
     assert.deepEqual(await page.evaluate(() => [saves,approvals,sends,enters]), [0,0,0,0]);
+    await checkWorkflowHandoff(browser);
     console.log('PASS: preview, totals, exact SKUs, legacy Code commit, floating Code/numeric editors, Tab commit, adjacent-row rejection, replacement editors, blocked submit, missing/variant SKUs, heading guards, partial stops, XSS, no save/approve/send/API calls, desktop/mobile.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });
+
+async function checkWorkflowHandoff(browser) {
+  const context = await browser.newContext();
+  try {
+    const storage = new Map();
+    const reports = [];
+
+    const tabs = [];
+    const subscribers = new Map();
+    await context.exposeBinding('setTestValue', async (_, key, value) => {
+      storage.set(key, value);
+      for (const page of subscribers.get(key) || []) {
+        await page.evaluate(([key, value]) => window.notifyTestValue(key, value), [key, value]);
+      }
+    });
+    await context.exposeBinding('openTestTab', async (_, link) => {
+      const tab = await context.newPage();
+      tabs.push(tab);
+      await tab.goto(link);
+      await tab.evaluate(values => Object.assign(window.testValues, values), Object.fromEntries(storage));
+      await tab.addScriptTag({ content: source });
+      await tab.waitForURL(pageUrl);
+      await tab.evaluate(values => Object.assign(window.testValues, values), Object.fromEntries(storage));
+      await tab.addScriptTag({ content: source });
+    });
+    await context.exposeBinding('watchTestValue', ({ page }, key) => {
+      subscribers.set(key, [...(subscribers.get(key) || []), page]);
+    });
+    await context.addInitScript(() => {
+      const listeners = {};
+      window.testValues = {};
+      window.notifyTestValue = (key, value) => {
+        window.testValues[key] = value;
+        listeners[key]?.(key, null, value);
+      };
+      window.GM_getValue = (key, fallback) => window.testValues[key] ?? fallback;
+      window.GM_setValue = (key, value) => {
+        window.testValues[key] = value;
+        void window.setTestValue(key, value);
+      };
+      window.GM_deleteValue = key => delete window.testValues[key];
+      window.GM_openInTab = link => void window.openTestTab(link);
+      window.GM_addValueChangeListener = (key, listener) => {
+        listeners[key] = listener;
+        void window.watchTestValue(key);
+      };
+    });
+    const queueUrl = 'https://living-culture-workflow.vercel.app/quote-request-trial/queue';
+    await context.route('**/*', route => {
+      const url = route.request().url();
+      if (url.endsWith('/api/quote-request-queue')) {
+        reports.push(route.request().postDataJSON());
+        return route.fulfill({ json: { ok: true } });
+      }
+      let body = '<p>Mock Workflow queue</p>';
+      if (url === 'https://go.cin7.com/') body = '<a href="' + pageUrl + '">New Quote</a>';
+      if (url === pageUrl) body = html('New Quote', '<section><h2>Contact</h2>' +
+        ['First Name', 'Last Name', 'Email Address', 'Mobile'].map((label, index) =>
+          '<p><label for="contact-' + index + '">' + label + '</label><input id="contact-' + index + '"></p>').join('') +
+        '</section><label for="billing">Billing Address 1</label><input id="billing">' +
+        '<label for="project">Project Name</label><select id="project"><option value="">Choose</option><option selected value="9">Default project</option></select>' +
+        '<label for="internal">Internal Comments</label><textarea id="internal"></textarea>')
+        .replace('<th>Amount</th>', '<th>Amount</th><th>Comments</th>')
+        .replaceAll('<td></td></tr>', '<td></td><td><textarea class="line-comments"></textarea></td></tr>');
+      return route.fulfill({ status: 200, contentType: 'text/html', body });
+    });
+    const queue = await context.newPage();
+    await queue.goto(queueUrl);
+    await queue.addScriptTag({ content: source });
+    const requestId = crypto.randomUUID();
+    const offers = [
+      { claim: crypto.randomUUID(), requestId, optionId: 'first', sku: 'CS10000-9', quantity: 1, label: 'Option 1' },
+      { claim: crypto.randomUUID(), requestId, optionId: crypto.randomUUID(), sku: 'SK-00957', quantity: 2, label: 'Option 2' },
+    ];
+    const completion = Promise.all(offers.map(offer => queue.waitForResponse(response =>
+      response.url().endsWith("/api/quote-request-queue") && response.request().postDataJSON()?.claim === offer.claim, { timeout: 18000 })));
+    await queue.evaluate(offers => {
+      for (const { sku, quantity, label, ...transfer } of [...offers, offers[0]]) {
+        window.postMessage({ type: 'lc-quote-queue-launch', transfer: { ...transfer, draft: {
+          expires: Date.now() + 600000,
+          customer: { name: 'Taylor Example', phone: '0200000000', email: 'taylor@example.invalid', address: '10 Example Street' },
+          option: { label, summary: 'Pergola · Pickup', notes: 'Check dimensions', customComments: 'Size 3 × 2 m\nWhite', fulfilment: 'Pickup' },
+          lines: [{ sku, quantity }], freight: null,
+        } } }, location.origin);
+      }
+    }, offers);
+    await completion;
+
+    assert.equal(tabs.length, 2, JSON.stringify(reports));
+    for (const offer of offers) {
+      const report = reports.find(item => item.claim === offer.claim);
+      assert.equal(report?.optionId, offer.optionId, JSON.stringify(reports));
+      assert.equal(report?.filled, true, report?.message);
+      const fields = await Promise.all(tabs.map(tab => tab.locator('.code').first().inputValue()));
+      const tab = tabs[fields.indexOf(offer.sku)];
+      assert.ok(tab, 'A separate quote must contain each exact SKU');
+      assert.equal(await tab.locator('#products tbody tr').first().locator('input').nth(1).inputValue(), String(offer.quantity));
+      assert.equal(await tab.locator('#contact-2').inputValue(), 'taylor@example.invalid');
+      assert.equal(await tab.locator('#billing').inputValue(), '10 Example Street');
+      assert.equal(await tab.locator('#project').inputValue(), '');
+      assert.equal(await tab.locator('#internal').inputValue(), '• Workflow ' + offer.label + '\n• Pergola\n• Pickup\n• Check dimensions');
+      assert.equal(await tab.locator('.line-comments').first().inputValue(), 'Size 3 × 2 m\nWhite');
+      assert.deepEqual(await tab.evaluate(() => [saves, approvals, sends]), [0, 0, 0]);
+    }
+    console.log('PASS: two Workflow options prepared in separate unsaved Omni tabs with retained customer, comments, codes and quantities.');
+  } finally {
+    await context.close();
+  }
+}
