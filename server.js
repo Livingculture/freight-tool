@@ -3504,7 +3504,7 @@ async function getProductDetailsFast({ productUrl, sku }, { includeMetrics = fal
   return product;
 }
 
-async function searchProducts(query) {
+async function searchProducts(query, includeVariants = false) {
   const suggestUrl = new URL('https://livingculture.co.nz/search/suggest.json');
   suggestUrl.searchParams.set('q', query);
   suggestUrl.searchParams.set('resources[type]', 'product');
@@ -3525,7 +3525,10 @@ async function searchProducts(query) {
     if (!handle) continue;
 
     const productResponse = await fetch(`https://livingculture.co.nz/products/${handle}.js`);
-    if (!productResponse.ok) continue;
+    if (!productResponse.ok) {
+      if (includeVariants) throw new Error('Could not load all matching product variants.');
+      continue;
+    }
 
     const productData = await productResponse.json();
     const variants = productData.variants || [];
@@ -3541,20 +3544,24 @@ async function searchProducts(query) {
         sku: variant.sku,
         title,
         image: normaliseProductImage(image),
-        available: Boolean(variant.available)
+        available: Boolean(variant.available),
+        ...(includeVariants ? {
+          name: productData.title,
+          options: [variant.option1, variant.option2, variant.option3].filter(value => value && value !== 'Default Title')
+        } : {})
       });
     }
   }
 
   const seen = new Set();
-  return results
+  const unique = results
     .filter(item => {
-      const key = item.sku.toLowerCase();
+      const key = includeVariants ? JSON.stringify([item.sku.toLowerCase(), item.name, item.options]) : item.sku.toLowerCase();
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
-    })
-    .slice(0, 12);
+    });
+  return includeVariants ? unique : unique.slice(0, 12);
 }
 
 async function prepareCheckout(page, itemInput, timing = createTiming('checkout')) {
@@ -5316,13 +5323,13 @@ app.post('/api/prepare', async (req, res) => {
 });
 
 app.get('/api/product-search', async (req, res) => {
-  const query = String(req.query.q || '').trim();
+  const query = String(req.query.q || '').trim().slice(0, 120);
   if (query.length < 2) {
     return res.json({ products: [] });
   }
 
   try {
-    const products = await searchProducts(query);
+    const products = await searchProducts(query, req.query.variants === 'all');
     return res.json({ products });
   } catch (error) {
     console.error(error);
