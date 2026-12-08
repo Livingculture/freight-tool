@@ -335,6 +335,7 @@ async function checkWorkflowHandoff(browser) {
     const queue = await context.newPage();
     await queue.goto(queueUrl);
     await queue.addScriptTag({ content: source });
+    assert.equal(await queue.locator('html').getAttribute('data-lc-quote-queue-bridge'), '0.2.7');
     const requestId = crypto.randomUUID();
     const offers = [
       { claim: crypto.randomUUID(), requestId, optionId: 'first', sku: 'CS10000-9', quantity: 1, label: 'Option 1' },
@@ -344,12 +345,12 @@ async function checkWorkflowHandoff(browser) {
       response.url().endsWith("/api/quote-request-queue") && response.request().postDataJSON()?.claim === offer.claim, { timeout: 18000 })));
     await queue.evaluate(offers => {
       for (const { sku, quantity, label, ...transfer } of [...offers, offers[0]]) {
-        window.postMessage({ type: 'lc-quote-queue-launch', transfer: { ...transfer, draft: {
+        document.dispatchEvent(new CustomEvent('lc-quote-queue-launch', { detail: JSON.stringify({ ...transfer, draft: {
           expires: Date.now() + 600000,
           customer: { name: 'Taylor Example', phone: '0200000000', email: 'taylor@example.invalid', address: '10 Example Street' },
           option: { label, summary: 'Pergola · Pickup', notes: 'Check dimensions', customComments: 'Size 3 × 2 m\nWhite', fulfilment: 'Pickup' },
           lines: [{ sku, quantity }], freight: null,
-        } } }, location.origin);
+        } }) }));
       }
     }, offers);
     await completion;

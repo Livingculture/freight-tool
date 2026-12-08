@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Core Quote Import Pilot
 // @namespace    livingculture-omni
-// @version      0.2.6
+// @version      0.2.7
 // @description  Copy Core quote line items to a new Omni quote. Customer details and charges are optional. Never saves or approves.
 // @match        https://go.cin7.com/*
 // @match        https://inventory.dearsystems.com/*
@@ -46,6 +46,8 @@
 
   function connectQueue() {
     const activeKey = queueKey + 'active';
+    const root = document.documentElement;
+    if (root.hasAttribute('data-lc-quote-queue-bridge')) return;
     const active = JSON.parse(sessionStorage.getItem(activeKey) || '{}');
     const save = () => sessionStorage.setItem(activeKey, JSON.stringify(active));
     const reporting = new Set();
@@ -61,6 +63,7 @@
         GM_deleteValue(queueKey + 'result-' + claim);
         delete active[claim];
         save();
+        document.dispatchEvent(new Event('lc-quote-queue-updated'));
         window.postMessage({ type: 'lc-quote-queue-updated' }, location.origin);
       } finally {
         reporting.delete(claim);
@@ -75,14 +78,8 @@
       checkResult(claim);
     }
     Object.keys(active).forEach(watch);
-    window.addEventListener('message', event => {
-      if (event.source !== window || event.origin !== workflowOrigin) return;
-      if (event.data?.type === 'lc-quote-queue-ping') {
-        window.postMessage({ type: 'lc-quote-queue-ready' }, location.origin);
-        Object.keys(active).forEach(checkResult);
-      }
-      if (event.data?.type !== 'lc-quote-queue-launch') return;
-      const { claim, requestId, optionId, draft } = event.data.transfer || {};
+    function launch(transfer) {
+      const { claim, requestId, optionId, draft } = transfer || {};
       if (!idPattern.test(claim) || !idPattern.test(requestId) || (!idPattern.test(optionId) && optionId !== 'first')
         || !draft?.lines?.length || !(draft.expires > Date.now()) || active[claim]) return;
       active[claim] = { requestId, optionId };
@@ -95,6 +92,22 @@
         GM_deleteValue(queueKey + claim);
         void report(claim, { filled: false, message: 'Chrome could not open the new Omni tab.' }).catch(() => {});
       }
+    }
+    // Workflow and Tampermonkey share the DOM, even when their Window wrappers differ.
+    document.addEventListener('lc-quote-queue-launch', event => {
+      if (event.target !== document || typeof event.detail !== 'string') return;
+      try { launch(JSON.parse(event.detail)); } catch { /* Ignore malformed requests. */ }
+    });
+    document.addEventListener('lc-quote-queue-ping', () => Object.keys(active).forEach(checkResult));
+    root.setAttribute('data-lc-quote-queue-bridge', '0.2.7');
+    // Retain support for Workflow tabs loaded before the queue update.
+    window.addEventListener('message', event => {
+      if (event.origin !== workflowOrigin || event.source !== window) return;
+      if (event.data?.type === 'lc-quote-queue-ping') {
+        window.postMessage({ type: 'lc-quote-queue-ready' }, location.origin);
+        Object.keys(active).forEach(checkResult);
+      }
+      if (event.data?.type === 'lc-quote-queue-launch') launch(event.data.transfer);
     });
   }
 
