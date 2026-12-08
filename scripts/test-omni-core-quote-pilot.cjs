@@ -335,7 +335,7 @@ async function checkWorkflowHandoff(browser) {
     const queue = await context.newPage();
     await queue.goto(queueUrl);
     await queue.addScriptTag({ content: source });
-    assert.equal(await queue.locator('html').getAttribute('data-lc-quote-queue-bridge'), '0.2.7');
+    assert.equal(await queue.locator('html').getAttribute('data-lc-quote-queue-bridge'), '0.2.8');
     const requestId = crypto.randomUUID();
     const offers = [
       { claim: crypto.randomUUID(), requestId, optionId: 'first', sku: 'CS10000-9', quantity: 1, label: 'Option 1' },
@@ -349,7 +349,7 @@ async function checkWorkflowHandoff(browser) {
           expires: Date.now() + 600000,
           customer: { name: 'Taylor Example', phone: '0200000000', email: 'taylor@example.invalid', address: '10 Example Street' },
           option: { label, summary: 'Pergola · Pickup', notes: 'Check dimensions', customComments: 'Size 3 × 2 m\nWhite', fulfilment: 'Pickup' },
-          lines: [{ sku, quantity }], freight: null,
+          lines: [{ sku, quantity, unitPrice: 650 }], freight: null,
         } }) }));
       }
     }, offers);
@@ -364,6 +364,7 @@ async function checkWorkflowHandoff(browser) {
       const tab = tabs[fields.indexOf(offer.sku)];
       assert.ok(tab, 'A separate quote must contain each exact SKU');
       assert.equal(await tab.locator('#products tbody tr').first().locator('input').nth(1).inputValue(), String(offer.quantity));
+      assert.equal(await tab.locator('#products tbody tr').first().locator('input').nth(2).inputValue(), '650');
       assert.equal(await tab.locator('#contact-2').inputValue(), 'taylor@example.invalid');
       assert.equal(await tab.locator('#billing').inputValue(), '10 Example Street');
       assert.equal(await tab.locator('#project').inputValue(), '');

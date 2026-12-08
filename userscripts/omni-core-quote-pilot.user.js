@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Core Quote Import Pilot
 // @namespace    livingculture-omni
-// @version      0.2.7
+// @version      0.2.8
 // @description  Copy Core quote line items to a new Omni quote. Customer details and charges are optional. Never saves or approves.
 // @match        https://go.cin7.com/*
 // @match        https://inventory.dearsystems.com/*
@@ -99,7 +99,7 @@
       try { launch(JSON.parse(event.detail)); } catch { /* Ignore malformed requests. */ }
     });
     document.addEventListener('lc-quote-queue-ping', () => Object.keys(active).forEach(checkResult));
-    root.setAttribute('data-lc-quote-queue-bridge', '0.2.7');
+    root.setAttribute('data-lc-quote-queue-bridge', '0.2.8');
     // Retain support for Workflow tabs loaded before the queue update.
     window.addEventListener('message', event => {
       if (event.origin !== workflowOrigin || event.source !== window) return;
@@ -826,6 +826,7 @@
       for (const line of lines) {
         await addProduct(line);
         await numericField(line, 'qtyordered', line.quantity);
+        if (Number.isFinite(line.unitPrice)) await numericField(line, 'unitprice', line.unitPrice);
       }
       if (option.customComments) {
         const { row, info } = matchedRow(lines[0].sku);
@@ -862,7 +863,8 @@
       const populated = finalGrid.rows.filter(row => !blank(valueOf(cellFor(row, finalGrid, 'code'))));
       if (populated.length !== lines.length || lines.some(line => {
         const match = matchedRow(line.sku);
-        return !match || numberOf(cellFor(match.row, match.info, 'qtyordered')) !== line.quantity;
+        return !match || numberOf(cellFor(match.row, match.info, 'qtyordered')) !== line.quantity
+          || (Number.isFinite(line.unitPrice) && numberOf(cellFor(match.row, match.info, 'unitprice')) !== line.unitPrice);
       })) throw new Error('Omni product codes or quantities changed during preparation.');
       note.textContent = 'Workflow quote filled. Review it before saving or sending.';
       GM_setValue(queueKey + 'result-' + queueClaim, { filled: true, message: note.textContent });
