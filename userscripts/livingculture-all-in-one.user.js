@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Living Culture All-in-One
 // @namespace    livingculture
-// @version      0.1.283
-// @description  Approved Living Culture Omni, Cin7 Core, Gmail, HubSpot and website tools in one Tampermonkey install.
+// @version      0.1.284
+// @description  Approved Living Culture Omni, Cin7 Core, Gmail, HubSpot, Verifone and website tools in one Tampermonkey install.
 // @author       Living Culture
 // @match        https://go.cin7.com/*
 // @match        https://inventory.dearsystems.com/*
@@ -17,6 +17,7 @@
 // @match        https://mail.google.com/*
 // @match        https://app.hubspot.com/*
 // @match        https://*.hubspot.com/*
+// @match        https://nz.live.verifone.cloud/payments/payment-tools/pay-by-link/create*
 // @run-at       document-start
 // @grant        GM_getResourceText
 // @grant        GM_xmlhttpRequest
@@ -75,8 +76,8 @@
 // @resource     newProducts https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/cin7-new-products-info-sheet.user.js?v=0.1.7
 // @resource     wecomPayment https://raw.githubusercontent.com/Livingculture/freight-tool/7cbb93a4a7401596e9e59ae067e7bdb534e81fb2/userscripts/cin7-wecom-payment-message.user.js
 // @resource     staffReps https://raw.githubusercontent.com/Livingculture/freight-tool/ea57776e8bd2538252e992f3a68b3691093cc513/userscripts/livingculture-reps.json
-// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.282
-// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.282
+// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.284
+// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.284
 // @supportURL   https://github.com/Livingculture/freight-tool
 // ==/UserScript==
 
@@ -111,6 +112,7 @@
   const isDearPortal = host === 'lxexport.dearportal.com' || host.endsWith('.dearportal.com');
   const isGmail = host === 'mail.google.com';
   const isHubSpot = host === 'app.hubspot.com' || host.endsWith('.hubspot.com');
+  const isVerifoneCreate = host === 'nz.live.verifone.cloud' && path.replace(/\/$/, '') === '/payments/payment-tools/pay-by-link/create';
   const isCin7Core = host === 'inventory.dearsystems.com' || host.endsWith('.dearsystems.com') || host.endsWith('.cin7core.com') || host.endsWith('.cin7.com');
   const isCin7CoreSale = isCin7Core && /^\/Sale\/?$/i.test(path);
 
@@ -143,6 +145,7 @@
     { resource: 'pergolaGuide', file: 'omni-pergola-modification-guide.user.js', runAt: 'idle', enabled: isOmniQuote },
     { resource: 'hubspotColours', file: 'hubspot-contrast-colours.user.js', runAt: 'start', enabled: isHubSpot },
     { resource: 'hubspotQuoteReview', file: 'hubspot-quote-line-review.user.js', runAt: 'idle', enabled: isHubSpot },
+    { resource: 'verifoneInvoiceAmount', file: 'verifone-invoice-surcharge.user.js', runAt: 'idle', enabled: isVerifoneCreate },
     { resource: 'clearanceInfo', file: 'omni-clearance-info-sheet.user.js', runAt: 'start', enabled: isCin7Core },
     { resource: 'promoSummary', file: 'cin7-promo-summary.user.js', runAt: 'body', enabled: isOmniQuote },
     { resource: 'newProducts', file: 'cin7-new-products-info-sheet.user.js', runAt: 'start', enabled: isCin7Core },
@@ -157,12 +160,12 @@
     if (earlyOmniTools.has(component.resource)) component.runAt = 'body';
   });
 
-  const status = { version: '0.1.272', loaded: [], skipped: [], errors: [] };
+  const status = { version: '0.1.284', loaded: [], skipped: [], errors: [] };
   window.__lcAllInOneStatus = status;
 
-  // BEGIN GENERATED GMAIL COMPONENTS
-  // Static functions avoid runtime string evaluation under Gmail's page security policy.
-  const gmailComponents = {
+  // BEGIN GENERATED STATIC COMPONENTS
+  // Static functions run without runtime string evaluation on pages with strict security policies.
+  const staticComponents = {
     emailHelperCompose: function () {
       (function () {
         "use strict";
@@ -861,7 +864,7 @@
 
         function captureQuoteContext() {
           const pageText = clean(document.body?.innerText);
-          const quoteNumber = pageText.match(/\b(?:SFOR|NZSO)[- ]?\d+[A-Z]?(?:-\d+)?\b(?![-A-Z0-9])/i)?.[0]?.replace(/\s+/g, "") || "";
+          const quoteNumber = pageText.match(/\b(?:SFOR|NZSO)[- ]?\d+(?:-\d+)?\b/i)?.[0]?.replace(/\s+/g, "") || "";
           const firstName = customerFirstNameFromQuote();
           const products = productNamesFromQuote();
           if (!firstName && !quoteNumber && !products.length) return;
@@ -1071,7 +1074,7 @@
             .map(({ element }) => clean(element.innerText || element.textContent))
             .map((text) => text.match(/\bHi\s+([^,\n]{1,50}),/i)?.[1] || "")
             .find(Boolean) || "";
-          const subjectQuote = subject.match(/\b(?:SFOR|NZSO)[- ]?\d+[A-Z]?(?:-\d+)?\b(?![-A-Z0-9])/i)?.[0]?.replace(/\s+/g, "") || "";
+          const subjectQuote = subject.match(/\b(?:SFOR|NZSO)[- ]?\d+(?:-\d+)?\b/i)?.[0]?.replace(/\s+/g, "") || "";
           const sameQuote = !saved.quoteNumber || !subjectQuote
             || saved.quoteNumber.replace(/\D/g, "") === subjectQuote.replace(/\D/g, "");
           return {
@@ -2401,7 +2404,7 @@
 
         const API_URL = "https://living-culture-workflow.vercel.app/api/hubspot/gmail-attachment";
         const TOOL_TOKEN = "fXlAMocbHnglrq02Vg4WZY0xbHaPsA+b";
-        const QUOTE_RE = /\b(NZSO|SFOR)\s*[-#]?\s*(\d{4,}[A-Z]?(?:-[A-Z0-9]+)?)\b(?![-A-Z0-9])/gi;
+        const QUOTE_RE = /\b(NZSO|SFOR)\s*[-#]?\s*(\d{4,}(?:-[A-Z0-9]+)?)\b/gi;
         const composeStates = new WeakMap();
         let uploadQueue = Promise.resolve();
 
@@ -3000,9 +3003,215 @@
           document.getElementById("lc-gmail-omni-quotes-styles")?.remove();
         }
       })();
+    },
+    verifoneInvoiceAmount: function () {
+      (() => {
+        'use strict';
+
+        const route = '/payments/payment-tools/pay-by-link/create';
+        if (location.hostname !== 'nz.live.verifone.cloud' || location.pathname.replace(/\/$/, '') !== route) return;
+        const id = 'lc-verifone-invoice-amount';
+        if (document.getElementById(id + '-styles')) return;
+
+        const css = document.createElement('style');
+        css.id = id + '-styles';
+        css.textContent = `
+          .lc-invoice-position { position: relative; }
+          #${id} { box-sizing: border-box; max-width: 100%; width: 260px; margin: 10px 0; padding: 10px 12px;
+            border: 1px solid #c13b44; border-radius: 12px; color: #891c29; background: #fff4f5; }
+          #${id}[data-side] { position: absolute; margin: 0; }
+          #${id} label { display: block; font-size: 14px; font-weight: 700; }
+          #${id} input { box-sizing: border-box; width: 100%; height: 36px; margin-top: 4px; padding: 0 10px;
+            border: 1px solid #c13b44; border-radius: 8px; color: #30181a; background: white; font: inherit; text-align: right; }
+          #${id} output { display: block; margin-top: 3px; font-size: 12px; }
+        `;
+        document.head.append(css);
+
+        const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+        const isAmountLabel = value => /^transaction amount\s*\*?$/i.test(clean(value));
+        const editable = input => input instanceof HTMLInputElement && ['text', 'number', 'tel'].includes(input.type) &&
+          !input.disabled && !input.readOnly && input.getClientRects().length > 0;
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        const money = new Intl.NumberFormat('en-NZ', { style: 'currency', currency: 'NZD' });
+
+        function cents(value) {
+          const text = clean(value).replace(/^(?:NZD\s*\$?|NZ\$|\$)\s*/i, '');
+          if (!/^(?:\d{1,12}|\d{1,3}(?:,\d{3}){1,3})(?:\.\d{0,2})?$/.test(text)) return null;
+          const [whole, fraction = ''] = text.replace(/,/g, '').split('.');
+          return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
+        }
+
+        function hasNZD(group) {
+          if (Array.from(group.querySelectorAll('input')).some(input => input.value === 'NZD')) return true;
+          const text = document.createTreeWalker(group, NodeFilter.SHOW_TEXT);
+          while (text.nextNode()) {
+            if (/\bNZD\b/i.test(text.currentNode.nodeValue)) return true;
+          }
+          return false;
+        }
+
+        function findAmount() {
+          if (Array.from(document.querySelectorAll('input[type="radio"]:checked, [role="radio"][aria-checked="true"]')).some(radio =>
+            /amount\s*&\s*product/i.test(clean(radio.closest('label,[role="radio"]')?.textContent || radio.labels?.[0]?.textContent ||
+              radio.getAttribute('aria-label') || radio.parentElement?.textContent)))) return null;
+          const labels = Array.from(document.querySelectorAll('label, span, div, p')).filter(label =>
+            isAmountLabel(label.textContent) && !Array.from(label.children).some(child => isAmountLabel(child.textContent)));
+          const matches = new Map();
+          for (const label of labels) {
+            const associated = label.closest('label')?.control;
+            for (let group = label.parentElement; group && group !== document.body; group = group.parentElement) {
+              const inputs = Array.from(group.querySelectorAll('input')).filter(input => editable(input) && !input.closest('#' + id));
+              if (!inputs.length) continue;
+              if (inputs.length !== 1 || (associated && associated !== inputs[0])) break;
+              const currencySelect = Array.from(group.querySelectorAll('select')).find(select =>
+                Array.from(select.options).some(option => option.value === 'NZD'));
+              if (currencySelect && currencySelect.value !== 'NZD') break;
+              if (!currencySelect && !hasNZD(group)) continue;
+              const anchor = group.matches('label') ? group.parentElement : group;
+              if (anchor?.parentElement) matches.set(inputs[0], { amount: inputs[0], anchor, label });
+              break;
+            }
+          }
+          return matches.size === 1 ? matches.values().next().value : null;
+        }
+
+        let mounted;
+        let frame;
+        function refresh() {
+          frame = undefined;
+          const target = location.pathname.replace(/\/$/, '') === route ? findAmount() : null;
+          if (mounted && (!target || mounted.amount !== target.amount || !mounted.box.isConnected)) {
+            mounted.remove();
+            mounted = undefined;
+          }
+          if (target && !mounted) mounted = mount(target);
+          mounted?.position();
+        }
+        function schedule() {
+          if (frame === undefined) frame = requestAnimationFrame(refresh);
+        }
+
+        function mount({ amount, anchor, label }) {
+          const box = document.createElement('div');
+          box.id = id;
+          const invoiceLabel = document.createElement('label');
+          const input = document.createElement('input');
+          const note = document.createElement('output');
+          input.id = id + '-input';
+          input.inputMode = 'decimal';
+          input.autocomplete = 'off';
+          input.placeholder = 'NZD';
+          note.id = id + '-fee';
+          note.setAttribute('aria-live', 'polite');
+          input.setAttribute('aria-describedby', note.id);
+          invoiceLabel.htmlFor = input.id;
+          invoiceLabel.textContent = 'Invoice Amount';
+          note.textContent = 'Adds a 1.8% card surcharge';
+          box.append(invoiceLabel, input, note);
+          anchor.after(box);
+          const initialNote = note.textContent;
+          let sideParent;
+          let addedPosition = false;
+          let applied = null;
+          let applying = false;
+          function write(value) {
+            applying = true;
+            setter.call(amount, value);
+            amount.dispatchEvent(new Event('input', { bubbles: true }));
+            amount.dispatchEvent(new Event('change', { bubbles: true }));
+            applying = false;
+          }
+          function manualEdit() {
+            if (applying || applied === null || cents(amount.value) === applied) return;
+            applied = null;
+            input.value = '';
+            note.textContent = initialNote;
+          }
+          function position() {
+            const left = Math.ceil(amount.getBoundingClientRect().right + 16);
+            let parent;
+            let right;
+            let available;
+            // The amount's column can be narrow even when the payment panel has room beside it.
+            for (let element = anchor.parentElement; element && element !== document.body; element = element.parentElement) {
+              const rect = element.getBoundingClientRect();
+              const paddingRight = parseFloat(getComputedStyle(element).paddingRight) || 0;
+              const contentRight = rect.left + element.clientLeft + element.clientWidth - paddingRight;
+              right = Math.min(contentRight, document.documentElement.clientWidth - 12);
+              available = Math.floor(right - left);
+              if (available >= 180) {
+                parent = element;
+                break;
+              }
+            }
+            if (sideParent !== parent) {
+              if (addedPosition) sideParent.classList.remove('lc-invoice-position');
+              sideParent = parent;
+              addedPosition = parent && getComputedStyle(parent).position === 'static';
+              if (addedPosition) parent.classList.add('lc-invoice-position');
+              let sibling = anchor;
+              if (parent) {
+                while (sibling.parentElement !== parent) sibling = sibling.parentElement;
+              }
+              sibling.after(box);
+            }
+            box.toggleAttribute('data-side', Boolean(parent));
+            if (!parent) {
+              box.style.removeProperty('width');
+              box.style.removeProperty('left');
+              box.style.removeProperty('top');
+              return;
+            }
+            const rect = parent.getBoundingClientRect();
+            const width = Math.min(260, available);
+            box.style.width = width + 'px';
+            box.style.left = right - width - rect.left - parent.clientLeft + parent.scrollLeft + 'px';
+            box.style.top = Math.max(0, label.getBoundingClientRect().top - rect.top - parent.clientTop + parent.scrollTop - 9) + 'px';
+          }
+          amount.addEventListener('input', manualEdit);
+          input.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
+          input.addEventListener('input', () => {
+            const value = cents(input.value);
+            if (value === null || value === 0n) {
+              if (applied !== null && cents(amount.value) === applied) write('');
+              applied = null;
+              note.textContent = input.value.trim() ? 'Enter a positive amount in NZD' : initialNote;
+              return;
+            }
+            const surcharge = (value * 18n + 500n) / 1000n;
+            const total = value + surcharge;
+            const formatted = `${total / 100n}.${String(total % 100n).padStart(2, '0')}`;
+            if (total !== applied || cents(amount.value) !== total) write(formatted);
+            applied = total;
+            note.textContent = cents(amount.value) === total
+              ? `1.8% surcharge ${money.format(Number(surcharge) / 100)}`
+              : 'Check the amount accepted by Verifone';
+          });
+          const observer = new ResizeObserver(schedule);
+          for (let element = anchor.parentElement; element && element !== document.body; element = element.parentElement) {
+            observer.observe(element);
+          }
+          observer.observe(amount);
+          return { amount, box, position, remove() {
+            observer.disconnect();
+            amount.removeEventListener('input', manualEdit);
+            if (addedPosition) sideParent.classList.remove('lc-invoice-position');
+            box.remove();
+          } };
+        }
+
+        new MutationObserver(records => {
+          if (records.some(record => !record.target.closest?.('#' + id))) schedule();
+        }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true,
+          attributeFilter: ['disabled', 'readonly', 'hidden', 'aria-checked'] });
+        document.addEventListener('change', schedule);
+        window.addEventListener('resize', schedule);
+        window.addEventListener('popstate', schedule);
+        schedule();
+      })();
     }
   };
-  // END GENERATED GMAIL COMPONENTS
+  // END GENERATED STATIC COMPONENTS
 
   function execute(component) {
     if (!component.enabled) {
@@ -3010,8 +3219,8 @@
       return;
     }
     try {
-      if (gmailComponents[component.resource] && (component.resource !== 'emailHelperCompose' || isGmail)) {
-        gmailComponents[component.resource]();
+      if (staticComponents[component.resource] && (component.resource !== 'emailHelperCompose' || isGmail)) {
+        staticComponents[component.resource]();
         status.loaded.push(component.file);
         return;
       }
