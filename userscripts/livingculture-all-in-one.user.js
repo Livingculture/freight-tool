@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture All-in-One
 // @namespace    livingculture
-// @version      0.1.287
+// @version      0.1.288
 // @description  Approved Living Culture Omni, Cin7 Core, Gmail, HubSpot, Verifone and website tools in one Tampermonkey install.
 // @author       Living Culture
 // @match        https://go.cin7.com/*
@@ -76,8 +76,8 @@
 // @resource     newProducts https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/cin7-new-products-info-sheet.user.js?v=0.1.7
 // @resource     wecomPayment https://raw.githubusercontent.com/Livingculture/freight-tool/7cbb93a4a7401596e9e59ae067e7bdb534e81fb2/userscripts/cin7-wecom-payment-message.user.js
 // @resource     staffReps https://raw.githubusercontent.com/Livingculture/freight-tool/ea57776e8bd2538252e992f3a68b3691093cc513/userscripts/livingculture-reps.json
-// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.287
-// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.287
+// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.288
+// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.288
 // @supportURL   https://github.com/Livingculture/freight-tool
 // ==/UserScript==
 
@@ -160,7 +160,7 @@
     if (earlyOmniTools.has(component.resource)) component.runAt = 'body';
   });
 
-  const status = { version: '0.1.287', loaded: [], skipped: [], errors: [] };
+  const status = { version: '0.1.288', loaded: [], skipped: [], errors: [] };
   window.__lcAllInOneStatus = status;
 
   // BEGIN GENERATED STATIC COMPONENTS
@@ -3307,6 +3307,31 @@
 
   function runIdleComponents() {
     components.filter((component) => component.runAt === 'idle').forEach(execute);
+    if (isOmni && !isNativeReceiptWorker && !isOmniReceiptWorker && window.top === window) checkInFromOmni();
+  }
+
+  function checkInFromOmni() {
+    const key = 'lc-all-in-one-omni-check-in';
+    const now = Date.now();
+    try {
+      const previous = GM_getValue(key, null);
+      if (previous?.version === status.version && previous.retryAfter > now) return;
+      GM_setValue(key, { version: status.version, retryAfter: now + 30 * 60 * 1000 });
+      GM_xmlhttpRequest({
+        method: 'POST',
+        url: 'https://living-culture-workflow.vercel.app/api/all-in-one-check-in',
+        anonymous: false,
+        timeout: 10000,
+        headers: { 'X-LC-All-In-One-Version': status.version },
+        onload: response => {
+          if (response.status === 204) {
+            GM_setValue(key, { version: status.version, retryAfter: Date.now() + 8 * 60 * 60 * 1000 });
+          }
+        },
+      });
+    } catch {
+      // A check-in failure should not interrupt Omni.
+    }
   }
 
   if (document.readyState === 'loading') {
