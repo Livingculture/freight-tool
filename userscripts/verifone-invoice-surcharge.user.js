@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Verifone Invoice Amount
 // @namespace    livingculture
-// @version      0.1.1
+// @version      0.1.2
 // @description  Fill the Verifone NZ payment link amount from an invoice amount plus 1.8%.
 // @match        https://nz.live.verifone.cloud/payments/payment-tools/pay-by-link/create*
 // @run-at       document-idle
@@ -135,12 +135,15 @@
     function position() {
       const left = Math.ceil(amount.getBoundingClientRect().right + 16);
       let parent;
+      let right;
       let available;
       // The amount's column can be narrow even when the payment panel has room beside it.
       for (let element = anchor.parentElement; element && element !== document.body; element = element.parentElement) {
         const rect = element.getBoundingClientRect();
-        const right = Math.min(rect.left + element.clientLeft + element.clientWidth, document.documentElement.clientWidth);
-        available = Math.floor(right - left - 12);
+        const paddingRight = parseFloat(getComputedStyle(element).paddingRight) || 0;
+        const contentRight = rect.left + element.clientLeft + element.clientWidth - paddingRight;
+        right = Math.min(contentRight, document.documentElement.clientWidth - 12);
+        available = Math.floor(right - left);
         if (available >= 180) {
           parent = element;
           break;
@@ -165,8 +168,9 @@
         return;
       }
       const rect = parent.getBoundingClientRect();
-      box.style.width = Math.min(260, available) + 'px';
-      box.style.left = left - rect.left - parent.clientLeft + parent.scrollLeft + 'px';
+      const width = Math.min(260, available);
+      box.style.width = width + 'px';
+      box.style.left = right - width - rect.left - parent.clientLeft + parent.scrollLeft + 'px';
       box.style.top = Math.max(0, label.getBoundingClientRect().top - rect.top - parent.clientTop + parent.scrollTop - 9) + 'px';
     }
     amount.addEventListener('input', manualEdit);
