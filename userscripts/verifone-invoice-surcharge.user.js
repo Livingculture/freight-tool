@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Verifone Invoice Amount
 // @namespace    livingculture
-// @version      0.1.3
+// @version      0.1.4
 // @description  Fill the Verifone NZ payment link amount from an invoice amount plus 1.8%.
 // @match        https://nz.live.verifone.cloud/payments/payment-tools/pay-by-link/create*
 // @run-at       document-idle
@@ -16,9 +16,10 @@
   const route = '/payments/payment-tools/pay-by-link/create';
   if (location.hostname !== 'nz.live.verifone.cloud' || location.pathname.replace(/\/$/, '') !== route) return;
   const id = 'lc-verifone-invoice-amount';
-  if (document.getElementById(id + '-styles')) return;
-
-  const css = document.createElement('style');
+  const existingStyles = document.getElementById(id + '-styles');
+  const css = existingStyles || document.createElement('style');
+  if (css.dataset.invoiceStartupFocus) return;
+  css.dataset.invoiceStartupFocus = 'true';
   css.id = id + '-styles';
   css.textContent = `
     .lc-invoice-position { position: relative; }
@@ -28,9 +29,10 @@
     #${id} label { display: block; font-size: 14px; font-weight: 700; }
     #${id} input { box-sizing: border-box; width: 100%; height: 36px; margin-top: 4px; padding: 0 10px;
       border: 1px solid #c13b44; border-radius: 8px; color: #30181a; background: white; font: inherit; text-align: right; }
+    #${id} input:focus { outline: 2px solid #891c29; outline-offset: 2px; }
     #${id} output { display: block; margin-top: 3px; font-size: 12px; }
   `;
-  document.head.append(css);
+  if (!existingStyles) document.head.append(css);
 
   const clean = value => String(value ?? '').replace(/\s+/g, ' ').trim();
   const isAmountLabel = value => /^transaction amount\s*\*?$/i.test(clean(value));
@@ -82,10 +84,52 @@
 
   let mounted;
   let frame;
-  let hasMounted = false;
+  let startedFocus = false;
+
+  function startInvoiceFocus(amount, invoice) {
+    if (startedFocus) return;
+    startedFocus = true;
+    const active = document.activeElement;
+    if (active && active !== amount && active !== invoice && active !== document.body && active !== document.documentElement) return;
+
+    // Verifone can focus its own amount field after the helper has mounted.
+    const listeners = new AbortController();
+    const options = { capture: true, signal: listeners.signal };
+    let pending;
+    const timeout = window.setTimeout(stop, 2500);
+    function stop() {
+      window.clearTimeout(timeout);
+      cancelAnimationFrame(pending);
+      listeners.abort();
+    }
+    function stopOnUserAction(event) {
+      if (event.isTrusted) stop();
+    }
+    function restoreFocus(event) {
+      if (event.target !== amount) return;
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        if (invoice.isConnected && document.activeElement === amount) invoice.focus({ preventScroll: true });
+      });
+    }
+    document.addEventListener('pointerdown', stopOnUserAction, options);
+    document.addEventListener('keydown', stopOnUserAction, options);
+    document.addEventListener('input', stopOnUserAction, options);
+    document.addEventListener('focusin', restoreFocus, options);
+    invoice.focus({ preventScroll: true });
+  }
+
   function refresh() {
     frame = undefined;
     const target = location.pathname.replace(/\/$/, '') === route ? findAmount() : null;
+    if (existingStyles) {
+      const invoice = document.getElementById(id)?.querySelector('input');
+      if (target && invoice) {
+        startInvoiceFocus(target.amount, invoice);
+        observer.disconnect();
+      }
+      return;
+    }
     if (mounted && (!target || mounted.amount !== target.amount || !mounted.box.isConnected)) {
       mounted.remove();
       mounted = undefined;
@@ -199,13 +243,7 @@
     }
     observer.observe(amount);
     position();
-    if (!hasMounted) {
-      hasMounted = true;
-      const active = document.activeElement;
-      if (!active || active === amount || active === document.body || active === document.documentElement) {
-        input.focus({ preventScroll: true });
-      }
-    }
+    startInvoiceFocus(amount, input);
     return { amount, box, position, remove() {
       observer.disconnect();
       amount.removeEventListener('input', manualEdit);
@@ -214,9 +252,10 @@
     } };
   }
 
-  new MutationObserver(records => {
+  const observer = new MutationObserver(records => {
     if (records.some(record => !record.target.closest?.('#' + id))) schedule();
-  }).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true,
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true,
     attributeFilter: ['disabled', 'readonly', 'hidden', 'aria-checked'] });
   document.addEventListener('change', schedule);
   window.addEventListener('resize', schedule);
