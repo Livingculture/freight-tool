@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Verifone Invoice Amount
 // @namespace    livingculture
-// @version      0.1.0
+// @version      0.1.1
 // @description  Fill the Verifone NZ payment link amount from an invoice amount plus 1.8%.
 // @match        https://nz.live.verifone.cloud/payments/payment-tools/pay-by-link/create*
 // @run-at       document-idle
@@ -97,7 +97,6 @@
   }
 
   function mount({ amount, anchor, label }) {
-    const parent = anchor.parentElement;
     const box = document.createElement('div');
     box.id = id;
     const invoiceLabel = document.createElement('label');
@@ -116,8 +115,8 @@
     box.append(invoiceLabel, input, note);
     anchor.after(box);
     const initialNote = note.textContent;
-    const addedPosition = getComputedStyle(parent).position === 'static';
-    if (addedPosition) parent.classList.add('lc-invoice-position');
+    let sideParent;
+    let addedPosition = false;
     let applied = null;
     let applying = false;
     function write(value) {
@@ -134,14 +133,41 @@
       note.textContent = initialNote;
     }
     function position() {
+      const left = Math.ceil(amount.getBoundingClientRect().right + 16);
+      let parent;
+      let available;
+      // The amount's column can be narrow even when the payment panel has room beside it.
+      for (let element = anchor.parentElement; element && element !== document.body; element = element.parentElement) {
+        const rect = element.getBoundingClientRect();
+        const right = Math.min(rect.left + element.clientLeft + element.clientWidth, document.documentElement.clientWidth);
+        available = Math.floor(right - left - 12);
+        if (available >= 180) {
+          parent = element;
+          break;
+        }
+      }
+      if (sideParent !== parent) {
+        if (addedPosition) sideParent.classList.remove('lc-invoice-position');
+        sideParent = parent;
+        addedPosition = parent && getComputedStyle(parent).position === 'static';
+        if (addedPosition) parent.classList.add('lc-invoice-position');
+        let sibling = anchor;
+        if (parent) {
+          while (sibling.parentElement !== parent) sibling = sibling.parentElement;
+        }
+        sibling.after(box);
+      }
+      box.toggleAttribute('data-side', Boolean(parent));
+      if (!parent) {
+        box.style.removeProperty('width');
+        box.style.removeProperty('left');
+        box.style.removeProperty('top');
+        return;
+      }
       const rect = parent.getBoundingClientRect();
-      const left = Math.ceil(amount.getBoundingClientRect().right - rect.left + 16);
-      const available = Math.floor(rect.width - left - 12);
-      const side = available >= 180;
-      box.toggleAttribute('data-side', side);
-      box.style.width = side ? Math.min(260, available) + 'px' : '';
-      box.style.left = side ? left + 'px' : '';
-      box.style.top = side ? Math.max(0, Math.round(label.getBoundingClientRect().top - rect.top - 9)) + 'px' : '';
+      box.style.width = Math.min(260, available) + 'px';
+      box.style.left = left - rect.left - parent.clientLeft + parent.scrollLeft + 'px';
+      box.style.top = Math.max(0, label.getBoundingClientRect().top - rect.top - parent.clientTop + parent.scrollTop - 9) + 'px';
     }
     amount.addEventListener('input', manualEdit);
     input.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
@@ -163,12 +189,14 @@
         : 'Check the amount accepted by Verifone';
     });
     const observer = new ResizeObserver(schedule);
-    observer.observe(parent);
+    for (let element = anchor.parentElement; element && element !== document.body; element = element.parentElement) {
+      observer.observe(element);
+    }
     observer.observe(amount);
     return { amount, box, position, remove() {
       observer.disconnect();
       amount.removeEventListener('input', manualEdit);
-      if (addedPosition) parent.classList.remove('lc-invoice-position');
+      if (addedPosition) sideParent.classList.remove('lc-invoice-position');
       box.remove();
     } };
   }
