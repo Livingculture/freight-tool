@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Omni Living Culture Workflow
 // @namespace    livingculture-omni
-// @version      0.1.232
+// @version      0.1.233
 // @description  Adds Living Culture workflow tools and NZSO tracking to Cin7 Omni quotes and sales orders.
 // @author       Living Culture
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
@@ -1399,7 +1399,7 @@
   function singleVisitByOptions() {
     const names = workflowRepOptions.length ? workflowRepOptions : VISIT_BY;
     const seen = new Set();
-    return names
+    return [...names, 'James', 'Ray']
       .flatMap(visitorNameParts)
       .map(clean)
       .filter(Boolean)
@@ -1412,10 +1412,9 @@
       .sort((left, right) => left.localeCompare(right));
   }
 
-  function visitByOptions(exclude = '', includeInstallTeam = false) {
+  function visitByOptions(exclude = '') {
     const excluded = normaliseVisitorName(exclude);
     const options = singleVisitByOptions();
-    if (includeInstallTeam) options.push('James', 'Ray');
     return [''].concat(options.filter((name) => normaliseVisitorName(name) !== excluded));
   }
 
@@ -1455,7 +1454,7 @@
     const secondValue = clean(second?.value || '');
     if (!visitByOptions(secondValue).includes(firstValue)) firstValue = quoteCreatorVisitor(first?.dataset.quoteCreator || firstValue);
     setSelectOptions(first, visitByOptions(secondValue), 'Visit by', firstValue);
-    setSelectOptions(second, visitByOptions(first?.value || '', true), 'Second rep (optional)', secondValue);
+    setSelectOptions(second, visitByOptions(first?.value || ''), 'Second rep (optional)', secondValue);
   }
 
   function loadRepOptions() {
