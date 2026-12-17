@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture All-in-One
 // @namespace    livingculture
-// @version      0.1.284
+// @version      0.1.285
 // @description  Approved Living Culture Omni, Cin7 Core, Gmail, HubSpot, Verifone and website tools in one Tampermonkey install.
 // @author       Living Culture
 // @match        https://go.cin7.com/*
@@ -76,8 +76,8 @@
 // @resource     newProducts https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/cin7-new-products-info-sheet.user.js?v=0.1.7
 // @resource     wecomPayment https://raw.githubusercontent.com/Livingculture/freight-tool/7cbb93a4a7401596e9e59ae067e7bdb534e81fb2/userscripts/cin7-wecom-payment-message.user.js
 // @resource     staffReps https://raw.githubusercontent.com/Livingculture/freight-tool/ea57776e8bd2538252e992f3a68b3691093cc513/userscripts/livingculture-reps.json
-// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.284
-// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.284
+// @downloadURL  https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.285
+// @updateURL    https://raw.githubusercontent.com/Livingculture/freight-tool/main/userscripts/livingculture-all-in-one.user.js?v=0.1.285
 // @supportURL   https://github.com/Livingculture/freight-tool
 // ==/UserScript==
 
@@ -160,7 +160,7 @@
     if (earlyOmniTools.has(component.resource)) component.runAt = 'body';
   });
 
-  const status = { version: '0.1.284', loaded: [], skipped: [], errors: [] };
+  const status = { version: '0.1.285', loaded: [], skipped: [], errors: [] };
   window.__lcAllInOneStatus = status;
 
   // BEGIN GENERATED STATIC COMPONENTS
@@ -3077,6 +3077,7 @@
 
         let mounted;
         let frame;
+        let hasMounted = false;
         function refresh() {
           frame = undefined;
           const target = location.pathname.replace(/\/$/, '') === route ? findAmount() : null;
@@ -3085,7 +3086,7 @@
             mounted = undefined;
           }
           if (target && !mounted) mounted = mount(target);
-          mounted?.position();
+          else mounted?.position();
         }
         function schedule() {
           if (frame === undefined) frame = requestAnimationFrame(refresh);
@@ -3192,6 +3193,14 @@
             observer.observe(element);
           }
           observer.observe(amount);
+          position();
+          if (!hasMounted) {
+            hasMounted = true;
+            const active = document.activeElement;
+            if (!active || active === amount || active === document.body || active === document.documentElement) {
+              input.focus({ preventScroll: true });
+            }
+          }
           return { amount, box, position, remove() {
             observer.disconnect();
             amount.removeEventListener('input', manualEdit);

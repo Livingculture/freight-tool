@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Living Culture Verifone Invoice Amount
 // @namespace    livingculture
-// @version      0.1.2
+// @version      0.1.3
 // @description  Fill the Verifone NZ payment link amount from an invoice amount plus 1.8%.
 // @match        https://nz.live.verifone.cloud/payments/payment-tools/pay-by-link/create*
 // @run-at       document-idle
@@ -82,6 +82,7 @@
 
   let mounted;
   let frame;
+  let hasMounted = false;
   function refresh() {
     frame = undefined;
     const target = location.pathname.replace(/\/$/, '') === route ? findAmount() : null;
@@ -90,7 +91,7 @@
       mounted = undefined;
     }
     if (target && !mounted) mounted = mount(target);
-    mounted?.position();
+    else mounted?.position();
   }
   function schedule() {
     if (frame === undefined) frame = requestAnimationFrame(refresh);
@@ -197,6 +198,14 @@
       observer.observe(element);
     }
     observer.observe(amount);
+    position();
+    if (!hasMounted) {
+      hasMounted = true;
+      const active = document.activeElement;
+      if (!active || active === amount || active === document.body || active === document.documentElement) {
+        input.focus({ preventScroll: true });
+      }
+    }
     return { amount, box, position, remove() {
       observer.disconnect();
       amount.removeEventListener('input', manualEdit);
