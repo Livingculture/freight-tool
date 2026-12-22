@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Omni Living Culture Workflow
 // @namespace    livingculture-omni
-// @version      0.1.233
+// @version      0.1.234
 // @description  Adds Living Culture workflow tools and NZSO tracking to Cin7 Omni quotes and sales orders.
 // @author       Living Culture
 // @match        https://go.cin7.com/Cloud/TransactionEntry/TransactionEntry.aspx*
@@ -145,6 +145,7 @@
   let hubSpotLeadSourceOptionsPromise = null;
   let omniLayoutResizeObserver = null;
   let siteVisitBookingsCache = { key: '', bookings: [] };
+  let siteVisitSaving = false;
   let delegatedClickHandlerInstalled = false;
   let lastHandledAction = { id: '', at: 0 };
   let omniOrderSyncTimer = null;
@@ -1019,7 +1020,7 @@
     return '';
   }
 
-  function openPlannerWithCard(payload) {
+  function siteVisitPlannerUrl(payload) {
     const params = new URLSearchParams();
     params.set('planner', 'site-visit');
     params.set('siteVisit', '1');
@@ -1028,7 +1029,18 @@
     if (payload.lcBranch) params.set('siteVisitBranch', payload.lcBranch);
     if (payload.bookedDate) params.set('siteVisitDate', payload.bookedDate);
     if (payload.orderId) params.set('siteVisitOrderId', payload.orderId.toUpperCase());
-    window.open(`${WORKFLOW_PLANNER_URL}?${params.toString()}`, '_blank', 'noopener,noreferrer');
+    if (payload.id) params.set('siteVisitId', payload.id);
+    return `${WORKFLOW_PLANNER_URL}?${params.toString()}`;
+  }
+
+  function openPlannerWithCard(url) {
+    try {
+      if (typeof GM_openInTab === 'function') {
+        GM_openInTab(url, { active: true, insert: true });
+        return true;
+      }
+    } catch (error) {}
+    return false;
   }
 
   function extractProductLines() {
@@ -1488,6 +1500,18 @@
 
   function hasBookingConflict(optionTime, bookings) {
     return Boolean(conflictBookingForTime(optionTime, bookings));
+  }
+
+  function existingSiteVisit(payload, bookings) {
+    const order = clean(payload.orderId).toUpperCase();
+    const time = parseSiteVisitTime(payload.time);
+    if (!order || time === null) return null;
+    const visitors = value => visitorNameParts(value).map(normaliseVisitorName).sort().join('/');
+    return (bookings || []).find(booking => clean(booking.orderId).toUpperCase() === order
+      && clean(booking.bookedDate) === payload.bookedDate
+      && parseSiteVisitTime(booking.time) === time
+      && siteVisitBranchCode(booking.lcBranch) === siteVisitBranchCode(payload.lcBranch)
+      && visitors(booking.visitBy) === visitors(payload.visitBy)) || null;
   }
 
   function bookingsCacheKey(date, branch, visitBy, teslaBooked) {
@@ -3559,6 +3583,7 @@
       .lc-sv-actions{display:flex;gap:10px;padding-top:4px}
       .lc-sv-actions button{border:1px solid #073b7a;border-radius:4px;padding:10px 12px;font-weight:800;cursor:pointer}
       .lc-sv-primary{background:#073b7a;border-color:#073b7a;color:#fff;flex:1}
+      .lc-sv-primary:disabled{opacity:.65;cursor:wait}
       .lc-sv-close{background:#fff;color:#073b7a}
       .lc-sv-msg{font-size:12px;font-weight:700;min-height:16px}
       .lc-sv-msg.error{color:#9b2d25}
@@ -3640,6 +3665,7 @@
   function updateSubmitButtonLabel() {
     const button = field('lcSvSubmitBtn');
     if (!button) return;
+    if (siteVisitSaving) { button.textContent = 'Booking site visit…'; return; }
     const dateValue = field('lcSvDate')?.value || '';
     const timeValue = clean(field('lcSvTime')?.value || '');
     const dateText = formatDateForLabel(dateValue);
@@ -3673,13 +3699,15 @@
     if (!timeInput || !timeButton || !timeMenu) return;
 
     const selectedTime = clean(timeInput.value);
+    const payload = readForm();
     timeButton.textContent = selectedTime || 'Time';
     timeMenu.innerHTML = TIME_OPTIONS.map((value) => {
       const display = value || 'Time TBC';
       const conflict = value ? conflictBookingForTime(value, bookings) : null;
-      const disabled = Boolean(conflict) || (!value && Boolean(field('lcSvTesla')?.checked));
+      const existing = value && existingSiteVisit({ ...payload, time: value }, bookings);
+      const disabled = (Boolean(conflict) && !existing) || (!value && Boolean(field('lcSvTesla')?.checked));
       const reason = timeConflictLabel(conflict);
-      const optionLabel = disabled ? `${display} unavailable` : display;
+      const optionLabel = existing ? `${display} (already booked)` : disabled ? `${display} unavailable` : display;
       return `
         <button
           type="button"
@@ -3707,7 +3735,7 @@
     if (!timeInput) return;
     const selectedTime = clean(timeInput.value);
     renderTimeOptions(bookings);
-    if (selectedTime && hasBookingConflict(selectedTime, bookings)) {
+    if (selectedTime && hasBookingConflict(selectedTime, bookings) && !existingSiteVisit(readForm(), bookings)) {
       timeInput.value = '';
       renderTimeOptions(bookings);
       updateSubmitButtonLabel();
@@ -3738,6 +3766,7 @@
       .then((bookings) => {
         if (siteVisitBookingsCache.key !== key) return;
         siteVisitBookingsCache = { key, bookings, ready: true };
+        if (siteVisitSaving || field('lcSvOpenSaved')?.hidden === false) return;
         updateTimeOptionAvailability(bookings);
         if (bookings.length) {
           setMessage(`${bookings.length} unavailable site visit time${bookings.length === 1 ? '' : 's'} found for this booking.`, false);
@@ -3747,6 +3776,7 @@
       })
       .catch((error) => {
         if (siteVisitBookingsCache.key !== key) return;
+        if (siteVisitSaving || field('lcSvOpenSaved')?.hidden === false) return;
         setMessage(error.message || 'Could not check existing site visit bookings.', true);
       });
   }
@@ -3773,13 +3803,21 @@
   }
 
   function closePanel() {
+    if (siteVisitSaving) return;
     const overlay = field(OVERLAY_ID);
     if (overlay) overlay.classList.remove('open');
   }
 
   function submitSiteVisit(event) {
     event.preventDefault();
+    event.stopPropagation();
+    if (siteVisitSaving || field('lcSvOpenSaved')?.hidden === false) return;
     const payload = readForm();
+    const existing = existingSiteVisit(payload, siteVisitBookingsCache.bookings);
+    if (existing) {
+      showSavedSiteVisit(existing, payload, true);
+      return;
+    }
     if (!payload.customerName && !payload.orderId && !payload.address) {
       setMessage('Add customer, order ID, or address before save.', true);
       return;
@@ -3796,54 +3834,78 @@
       setMessage('That time is already booked. Choose another time from the Time dropdown.', true);
       return;
     }
+    siteVisitSaving = true;
+    field('lcSvSubmitBtn').disabled = true;
+    updateSubmitButtonLabel();
     setMessage('Saving site visit card...', false);
+    function finish() {
+      siteVisitSaving = false;
+      field('lcSvSubmitBtn').disabled = false;
+      updateSubmitButtonLabel();
+    }
 
     const headers = { 'Content-Type': 'application/json' };
     if (API_KEY) headers.Authorization = `Bearer ${API_KEY}`;
 
-    GM_xmlhttpRequest({
-      method: 'POST',
-      url: WORKFLOW_API_URL,
-      headers,
-      data: JSON.stringify(payload),
-      timeout: 20000,
-      onload: (response) => {
-        if (response.status >= 500) {
-          setMessage('Workflow service is temporarily unavailable. Please try again shortly.', true);
-          return;
-        }
-        let data = {};
-        try {
-          data = JSON.parse(response.responseText || '{}');
-        } catch (error) {
-          const redirectedToLogin = response.finalUrl?.includes('/login') ||
-            String(response.responseText || '').toLowerCase().includes('/login');
-          setMessage(
-            redirectedToLogin
-              ? 'Workflow login required. Open the Workflow planner, log in, then save again.'
-              : `Workflow API returned an unreadable response (${response.status}).`,
-            true
-          );
-          return;
-        }
-        if (response.status >= 200 && response.status < 300 && data.ok) {
-          setMessage(`Saved to Site Visit planner for ${payload.bookedDate || 'selected date'}.`, false);
-          openPlannerWithCard(payload);
-          window.setTimeout(closePanel, 700);
-        } else {
-          const loginRequired = response.status === 401 || response.status === 403 ||
-            response.status === 307 || response.finalUrl?.includes('/login');
-          setMessage(
-            loginRequired
-              ? 'Workflow login required. Open the Workflow planner, log in, then save again.'
-              : data.error || `Save failed (${response.status}).`,
-            true
-          );
-        }
-      },
-      onerror: () => setMessage('Could not connect to workflow service. Please try again shortly.', true),
-      ontimeout: () => setMessage('Workflow service timed out. Please try again shortly.', true)
-    });
+    try {
+      GM_xmlhttpRequest({
+        method: 'POST',
+        url: WORKFLOW_API_URL,
+        headers,
+        data: JSON.stringify(payload),
+        timeout: 20000,
+        onload: (response) => {
+          finish();
+          if (response.status >= 500) {
+            setMessage('Workflow service is temporarily unavailable. Please try again shortly.', true);
+            return;
+          }
+          let data = {};
+          try {
+            data = JSON.parse(response.responseText || '{}');
+          } catch (error) {
+            const redirectedToLogin = response.finalUrl?.includes('/login') ||
+              String(response.responseText || '').toLowerCase().includes('/login');
+            setMessage(
+              redirectedToLogin
+                ? 'Workflow login required. Open the Workflow planner, log in, then save again.'
+                : `Workflow API returned an unreadable response (${response.status}).`,
+              true
+            );
+            return;
+          }
+          if (response.status >= 200 && response.status < 300 && data.ok) {
+            showSavedSiteVisit(data.siteVisit || payload, payload, Boolean(data.existing));
+          } else {
+            const loginRequired = response.status === 401 || response.status === 403 ||
+              response.status === 307 || response.finalUrl?.includes('/login');
+            setMessage(
+              loginRequired
+                ? 'Workflow login required. Open the Workflow planner, log in, then save again.'
+                : data.error || `Save failed (${response.status}).`,
+              true
+            );
+          }
+        },
+        onerror: () => { finish(); setMessage('Could not connect to Workflow. Please try again shortly.', true); },
+        ontimeout: () => { finish(); setMessage('Workflow did not confirm the save. Try again to check whether it was booked.', true); }
+      });
+    } catch (error) {
+      finish();
+      setMessage('Could not start the Workflow booking request. Please try again.', true);
+    }
+  }
+
+  function showSavedSiteVisit(visit, payload, existing) {
+    const url = siteVisitPlannerUrl({ ...payload, ...visit });
+    const link = field('lcSvOpenSaved');
+    link.href = url;
+    link.hidden = false;
+    field('lcSvSubmitBtn').disabled = true;
+    setMessage(existing
+      ? `Already booked for ${formatDateForLabel(visit.bookedDate || payload.bookedDate)} · ${visit.time || 'Time TBC'} (${visit.status || 'current status'}). Open the card to make changes.`
+      : `Site visit saved for ${formatDateForLabel(payload.bookedDate)} · ${payload.time || 'Time TBC'}.`, false);
+    if (openPlannerWithCard(url)) window.setTimeout(closePanel, 1000);
   }
 
   function ensureOverlay() {
@@ -3889,17 +3951,19 @@
           </div>
           <div class="lc-sv-field"><label>Product</label><textarea id="lcSvProduct"></textarea></div>
           <div class="lc-sv-field"><label>Comments</label><textarea id="lcSvComments"></textarea></div>
+          <div id="lcSvMsg" class="lc-sv-msg" role="status" aria-live="polite"></div>
+          <a id="lcSvOpenSaved" target="_blank" rel="noopener noreferrer" hidden>Open saved site visit</a>
           <div class="lc-sv-actions">
-            <button type="submit" class="lc-sv-primary" id="lcSvSubmitBtn">Book Site Visit</button>
+            <button type="button" class="lc-sv-primary" id="lcSvSubmitBtn">Book Site Visit</button>
             <button type="button" class="lc-sv-close" id="lcSvCloseBtn">Close</button>
           </div>
-          <div id="lcSvMsg" class="lc-sv-msg"></div>
         </form>
       </div>
     `;
     document.body.appendChild(overlay);
     field('lcSvCloseBtn').addEventListener('click', closePanel);
-    field('lcSvForm').addEventListener('submit', submitSiteVisit);
+    field('lcSvSubmitBtn').addEventListener('click', submitSiteVisit, true);
+    field('lcSvForm').addEventListener('submit', submitSiteVisit, true);
     field('lcSvDate').addEventListener('change', () => {
       updateSubmitButtonLabel();
       refreshSiteVisitBookings();
@@ -3936,6 +4000,9 @@
 
   function openPanel() {
     ensureOverlay();
+    if (siteVisitSaving) return;
+    field('lcSvOpenSaved').hidden = true;
+    field('lcSvSubmitBtn').disabled = false;
     fillForm(cin7Draft());
     setMessage('', false);
     field(OVERLAY_ID).classList.add('open');
